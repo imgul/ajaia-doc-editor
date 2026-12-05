@@ -63,21 +63,25 @@ export function TableOfContentsPanel({
   }, [headings]);
 
   const handleJumpToHeading = (headingIndex: number) => {
-    const domHeadings = document.querySelectorAll<HTMLElement>(
-      ".tiptap-editor .ProseMirror h1, .tiptap-editor .ProseMirror h2, .tiptap-editor .ProseMirror h3"
-    );
-    const target = domHeadings[headingIndex];
-    if (target) {
-      const prefersReduced = window.matchMedia(
-        "(prefers-reduced-motion: reduce)"
-      ).matches;
-      target.scrollIntoView({
-        behavior: prefersReduced ? "auto" : "smooth",
-        block: "start",
-      });
-      setActiveIndex(headingIndex);
-    }
+    setActiveIndex(headingIndex);
     onSelectHeading?.();
+
+    // Defer by a frame so mobile drawer scroll-lock releases cleanly before scrolling
+    requestAnimationFrame(() => {
+      const domHeadings = document.querySelectorAll<HTMLElement>(
+        ".tiptap-editor .ProseMirror h1, .tiptap-editor .ProseMirror h2, .tiptap-editor .ProseMirror h3"
+      );
+      const target = domHeadings[headingIndex];
+      if (target) {
+        const prefersReduced = window.matchMedia(
+          "(prefers-reduced-motion: reduce)"
+        ).matches;
+        target.scrollIntoView({
+          behavior: prefersReduced ? "auto" : "smooth",
+          block: "start",
+        });
+      }
+    });
   };
 
   return (

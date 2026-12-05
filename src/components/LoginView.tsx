@@ -83,9 +83,9 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
     <div className="min-h-dvh bg-[#fafafa]">
       {/* Quiet Top Bar */}
       <header className="border-b border-zinc-200/80 bg-white">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-13 max-w-5xl items-center justify-between gap-2 px-4 sm:h-14 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-900 text-white">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-zinc-900 text-white">
               <FileText
                 className="h-4 w-4"
                 strokeWidth={1.5}
@@ -99,7 +99,7 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
               Ajaia Docs
             </span>
           </div>
-          <span className="text-xs text-zinc-500">
+          <span className="hidden text-xs text-zinc-500 sm:inline">
             Collaborative document workspace
           </span>
         </div>
@@ -107,10 +107,10 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
 
       <main
         id="main-content"
-        className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:py-16"
+        className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:py-16"
       >
         <div className="max-w-2xl">
-          <h1 className="text-3xl font-medium tracking-tight text-balance text-zinc-900 sm:text-4xl">
+          <h1 className="text-2xl font-medium tracking-tight text-balance text-zinc-900 sm:text-3xl lg:text-4xl">
             Structured documents with calm formatting and explicit access
             control
           </h1>
@@ -145,13 +145,13 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
           ) : null}
         </div>
 
-        <div className="mt-10 grid items-start gap-8 lg:grid-cols-12">
+        <div className="mt-8 grid items-start gap-7 sm:mt-10 sm:gap-8 lg:grid-cols-12">
           {/* Left: Seeded Workspace Accounts */}
           <section
             aria-labelledby="quick-signin-heading"
             className="lg:col-span-7"
           >
-            <div className="mb-3 flex items-baseline justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <h2
                 id="quick-signin-heading"
                 className="text-sm font-medium text-zinc-900"
@@ -173,12 +173,12 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
                     disabled={loadingUserId !== null || formLoading}
                     onClick={() => handleQuickSignIn(user.id)}
                     data-testid={`demo-login-${user.email}`}
-                    className="pressable group flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-zinc-50/90 focus-visible:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900 focus-visible:outline-none disabled:opacity-60"
+                    className="pressable group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-zinc-50/90 focus-visible:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900 focus-visible:outline-none disabled:opacity-60 sm:gap-4 sm:px-5 sm:py-4"
                   >
-                    <div className="flex min-w-0 items-start gap-3.5">
+                    <div className="flex min-w-0 items-start gap-3 sm:gap-3.5">
                       <UserAvatar name={user.name} size="md" />
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <span className="text-sm font-medium text-zinc-900">
                             {user.name}
                           </span>
@@ -195,8 +195,10 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
                         </p>
                       </div>
                     </div>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-zinc-500 transition-colors group-hover:text-zinc-900">
-                      <span>{isLoading ? "Entering…" : "Enter"}</span>
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-zinc-500 transition-colors group-hover:text-zinc-900 sm:gap-1.5">
+                      <span className="hidden sm:inline">
+                        {isLoading ? "Entering…" : "Enter"}
+                      </span>
                       <ArrowRight
                         className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
                         strokeWidth={1.5}

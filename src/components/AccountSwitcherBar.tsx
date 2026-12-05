@@ -13,6 +13,7 @@ interface AccountSwitcherBarProps {
   onLogout: () => Promise<void>;
   leftSlot?: React.ReactNode;
   rightActions?: React.ReactNode;
+  mobileSubBar?: React.ReactNode;
   maxWidthClass?: string;
 }
 
@@ -23,6 +24,7 @@ export function AccountSwitcherBar({
   onLogout,
   leftSlot,
   rightActions,
+  mobileSubBar,
   maxWidthClass = "max-w-6xl",
 }: AccountSwitcherBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -70,11 +72,11 @@ export function AccountSwitcherBar({
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xs">
+    <header className="sticky top-0 z-30 w-full border-b border-zinc-200/80 bg-white/95 pt-[env(safe-area-inset-top,0px)] backdrop-blur-xs">
       <div
-        className={`mx-auto flex h-14 ${maxWidthClass} items-center justify-between gap-3 px-4 sm:px-6`}
+        className={`mx-auto flex h-13 sm:h-14 ${maxWidthClass} items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6`}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
           {leftSlot ? (
             leftSlot
           ) : (
@@ -82,7 +84,7 @@ export function AccountSwitcherBar({
               href="/"
               className="pressable flex items-center gap-2.5 rounded-lg py-1 pr-2 hover:opacity-85 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-900 text-white">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-zinc-900 text-white">
                 <FileText
                   className="h-4 w-4"
                   strokeWidth={1.5}
@@ -91,7 +93,7 @@ export function AccountSwitcherBar({
               </span>
               <span
                 translate="no"
-                className="text-[15px] font-medium tracking-tight text-zinc-900"
+                className="truncate text-[15px] font-medium tracking-tight text-zinc-900"
               >
                 Ajaia Docs
               </span>
@@ -99,21 +101,21 @@ export function AccountSwitcherBar({
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {rightActions}
 
           <div className="relative" ref={dropdownRef}>
             <button
               type="button"
               onClick={() => setMenuOpen((prev) => !prev)}
-              className="pressable flex h-8 items-center gap-2 rounded-lg border border-zinc-200/90 bg-white pr-2.5 pl-1.5 text-left text-[13px] hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+              className="pressable flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-white pr-2 pl-1.5 text-left text-[13px] hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none sm:gap-2 sm:pr-2.5"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               aria-label={`Account menu for ${currentUser.name}`}
               data-testid="account-switcher-trigger"
             >
               <UserAvatar name={currentUser.name} size="xs" emphasis="solid" />
-              <span className="hidden max-w-[120px] truncate font-medium text-zinc-800 sm:block">
+              <span className="hidden max-w-[120px] truncate font-medium text-zinc-800 lg:block">
                 {currentUser.name}
               </span>
               <ChevronDown
@@ -127,7 +129,7 @@ export function AccountSwitcherBar({
               <div
                 role="menu"
                 aria-label="Workspace accounts"
-                className="animate-popover-in absolute right-0 mt-2 w-72 overscroll-contain rounded-xl border border-zinc-200/90 bg-white p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
+                className="animate-popover-in absolute right-0 z-50 mt-2 w-72 max-w-[calc(100vw-1.5rem)] overscroll-contain rounded-xl border border-zinc-200/90 bg-white p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
               >
                 <div className="border-b border-zinc-100 px-2.5 py-2">
                   <p className="text-xs text-zinc-500">Signed in</p>
@@ -211,6 +213,16 @@ export function AccountSwitcherBar({
           </div>
         </div>
       </div>
+
+      {mobileSubBar ? (
+        <div className="border-t border-zinc-100 md:hidden">
+          <div
+            className={`mx-auto flex h-10 ${maxWidthClass} items-center justify-between gap-2 px-3`}
+          >
+            {mobileSubBar}
+          </div>
+        </div>
+      ) : null}
     </header>
   );
 }

@@ -423,7 +423,7 @@ export function DashboardClient({
 
       <main
         id="main-content"
-        className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10"
+        className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:py-10"
       >
         {/* Editorial Workspace Header + Primary Actions */}
         <section
@@ -450,19 +450,19 @@ export function DashboardClient({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center sm:gap-2.5">
             <button
               type="button"
               onClick={() => setUploadModalOpen(true)}
               data-testid="open-upload-modal-button"
-              className="pressable inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-200/90 bg-white px-3.5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+              className="pressable inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-zinc-200/90 bg-white px-3 text-xs font-medium text-zinc-800 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none sm:px-3.5 sm:text-sm"
             >
               <Upload
-                className="h-4 w-4 text-zinc-600"
+                className="h-4 w-4 shrink-0 text-zinc-600"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <span>Import .txt / .md</span>
+              <span className="truncate">Import .txt / .md</span>
             </button>
 
             <button
@@ -470,14 +470,16 @@ export function DashboardClient({
               disabled={creatingDoc}
               onClick={handleCreateBlankDocument}
               data-testid="create-blank-doc-button"
-              className="pressable inline-flex h-9 items-center gap-2 rounded-lg bg-zinc-900 px-3.5 text-sm font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+              className="pressable inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60 sm:px-3.5 sm:text-sm"
             >
               <Plus
-                className="h-4 w-4"
+                className="h-4 w-4 shrink-0"
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <span>{creatingDoc ? "Creating…" : "New document"}</span>
+              <span className="truncate">
+                {creatingDoc ? "Creating…" : "New document"}
+              </span>
             </button>
           </div>
         </section>
@@ -494,10 +496,10 @@ export function DashboardClient({
         </div>
 
         {/* Filter Tabs + Search */}
-        <section className="mt-8" aria-label="Document list">
+        <section className="mt-7 sm:mt-8" aria-label="Document list">
           <div className="flex flex-col justify-between gap-3 border-b border-zinc-200/80 pb-4 sm:flex-row sm:items-center">
             <div
-              className="tabular-nums flex flex-wrap items-center gap-1"
+              className="no-scrollbar tabular-nums flex flex-nowrap items-center gap-1 overflow-x-auto"
               role="tablist"
               aria-label="Filter documents by ownership"
             >
@@ -506,7 +508,7 @@ export function DashboardClient({
                 role="tab"
                 aria-selected={activeTab === "all"}
                 onClick={() => setActiveTab("all")}
-                className={`pressable h-8 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                className={`pressable h-8 shrink-0 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
                   activeTab === "all"
                     ? "bg-zinc-900 text-white"
                     : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900"
@@ -520,7 +522,7 @@ export function DashboardClient({
                 aria-selected={activeTab === "owned"}
                 onClick={() => setActiveTab("owned")}
                 data-testid="tab-owned"
-                className={`pressable inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                className={`pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
                   activeTab === "owned"
                     ? "bg-zinc-900 text-white"
                     : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900"
@@ -534,7 +536,7 @@ export function DashboardClient({
                 aria-selected={activeTab === "shared"}
                 onClick={() => setActiveTab("shared")}
                 data-testid="tab-shared"
-                className={`pressable inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                className={`pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
                   activeTab === "shared"
                     ? "bg-zinc-900 text-white"
                     : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900"

@@ -81,10 +81,10 @@ export function DocumentEditorClient({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  // Toggle-able Left (Table of Contents) & Right (Comments) side panels
+  // Toggle-able Left (Table of Contents) & Right (Comments) side panels on desktop (>= lg)
   const [tocOpen, setTocOpen] = useState(true);
   const [commentsOpen, setCommentsOpen] = useState(true);
-  // Mobile/tablet drawer state (< lg screens) so mobile canvas stays clean by default
+  // Slide-over drawer state on mobile/tablet (< lg) so mobile canvas stays clean by default
   const [mobileDrawer, setMobileDrawer] = useState<"toc" | "comments" | null>(
     null
   );
@@ -106,6 +106,24 @@ export function DocumentEditorClient({
       }
     };
   }, []);
+
+  // Lock background scroll and allow Escape to close mobile slide-over drawer
+  useEffect(() => {
+    if (!mobileDrawer) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setMobileDrawer(null);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [mobileDrawer]);
 
   const canEdit = doc ? canEditDocument(doc.accessRole) : false;
 
@@ -250,8 +268,7 @@ export function DocumentEditorClient({
     setTitleError(null);
   }, [documentId]);
 
-  const handleSwitchUser = async (userId: string) => {
-    // Flush unsaved edits before switching identity
+  const flushUnsavedChanges = useCallback(async () => {
     if (canEdit && saveStatus === "dirty") {
       if (pendingSaveTimerRef.current) {
         clearTimeout(pendingSaveTimerRef.current);
@@ -261,6 +278,10 @@ export function DocumentEditorClient({
         latestDraftRef.current.content
       );
     }
+  }, [canEdit, saveStatus, persistChanges]);
+
+  const handleSwitchUser = async (userId: string) => {
+    await flushUnsavedChanges();
 
     const res = await fetch("/api/auth/login", {
       method: "POST",
@@ -314,6 +335,13 @@ export function DocumentEditorClient({
     }
   };
 
+  const handleImmediateSave = () => {
+    if (pendingSaveTimerRef.current) {
+      clearTimeout(pendingSaveTimerRef.current);
+    }
+    void persistChanges(titleInput, editorContent);
+  };
+
   if (!currentUser) {
     return (
       <LoginView
@@ -338,9 +366,9 @@ export function DocumentEditorClient({
 
         <main
           id="main-content"
-          className="mx-auto max-w-lg px-4 py-16 text-center"
+          className="mx-auto max-w-lg px-4 py-12 text-center sm:py-16"
         >
-          <div className="rounded-xl border border-zinc-200/80 bg-white p-8">
+          <div className="rounded-xl border border-zinc-200/80 bg-white p-6 sm:p-8">
             <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200/80 bg-zinc-50 text-zinc-600">
               <Lock className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
             </div>
@@ -379,6 +407,8 @@ export function DocumentEditorClient({
   }
 
   const spaciousCanvas = !tocOpen || !commentsOpen;
+  const mobileTocActive = mobileDrawer === "toc";
+  const mobileCommentsActive = mobileDrawer === "comments";
 
   return (
     <div className="min-h-dvh bg-[#fafafa]">
@@ -404,7 +434,7 @@ export function DocumentEditorClient({
             </Link>
 
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 {canEdit ? (
                   <input
                     type="text"
@@ -438,21 +468,21 @@ export function DocumentEditorClient({
                         void persistChanges(titleInput, editorContent);
                       }
                     }}
-                    className={`min-w-[140px] max-w-sm rounded-md border px-2 py-0.5 text-[15px] font-medium tracking-tight text-zinc-900 transition-colors focus:bg-white focus-visible:ring-2 focus-visible:outline-none ${
+                    className={`w-full min-w-0 truncate rounded-md border px-1.5 py-0.5 text-[15px] font-medium tracking-tight text-zinc-900 transition-colors focus:bg-white focus-visible:ring-2 focus-visible:outline-none sm:w-auto sm:max-w-xs sm:px-2 lg:max-w-sm ${
                       titleError
                         ? "border-red-400 bg-red-50/40 focus-visible:ring-red-500/20"
                         : "border-transparent bg-transparent hover:border-zinc-200 focus:border-zinc-900 focus-visible:ring-zinc-900/15"
                     }`}
                   />
                 ) : (
-                  <h1 className="truncate px-1 text-[15px] font-medium tracking-tight text-zinc-900">
+                  <h1 className="min-w-0 truncate px-1 text-[15px] font-medium tracking-tight text-zinc-900">
                     {doc.title}
                   </h1>
                 )}
 
-                {/* Quiet Monochrome Ownership / Shared Distinction Pill */}
+                {/* Quiet Monochrome Ownership / Shared Distinction Pill (lg+ so title stays spacious on smaller screens) */}
                 {doc.isOwner ? (
-                  <span className="hidden items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600 sm:inline-flex">
+                  <span className="hidden shrink-0 items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600 lg:inline-flex">
                     <User
                       className="h-3 w-3 text-zinc-400"
                       strokeWidth={1.5}
@@ -461,7 +491,7 @@ export function DocumentEditorClient({
                     Owner
                   </span>
                 ) : doc.accessRole === "edit" ? (
-                  <span className="hidden items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600 sm:inline-flex">
+                  <span className="hidden shrink-0 items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600 lg:inline-flex">
                     <PenLine
                       className="h-3 w-3 text-zinc-400"
                       strokeWidth={1.5}
@@ -470,7 +500,7 @@ export function DocumentEditorClient({
                     {doc.owner.name} · Can edit
                   </span>
                 ) : (
-                  <span className="hidden items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600 sm:inline-flex">
+                  <span className="hidden shrink-0 items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600 lg:inline-flex">
                     <Eye
                       className="h-3 w-3 text-zinc-400"
                       strokeWidth={1.5}
@@ -481,7 +511,7 @@ export function DocumentEditorClient({
                 )}
 
                 {doc.sourceFileName ? (
-                  <span className="font-mono-meta hidden items-center gap-1 rounded border border-zinc-200/70 bg-[#fafafa] px-1.5 py-0.5 text-[11px] text-zinc-500 xl:inline-flex">
+                  <span className="font-mono-meta hidden shrink-0 items-center gap-1 rounded border border-zinc-200/70 bg-[#fafafa] px-1.5 py-0.5 text-[11px] text-zinc-500 xl:inline-flex">
                     <FileText
                       className="h-3 w-3 text-zinc-400"
                       strokeWidth={1.5}
@@ -493,7 +523,7 @@ export function DocumentEditorClient({
               </div>
 
               {titleError ? (
-                <p role="alert" className="px-2 text-xs text-red-600">
+                <p role="alert" className="truncate px-1.5 text-xs text-red-600">
                   {titleError}
                 </p>
               ) : null}
@@ -502,154 +532,149 @@ export function DocumentEditorClient({
         }
         rightActions={
           <div className="flex items-center gap-1.5">
-            {/* Side Panel Toggles (Outline + Comments) */}
-            <div
-              role="group"
-              aria-label="Side panels"
-              className="flex items-center gap-1 rounded-lg border border-zinc-200/90 bg-[#fafafa] p-0.5"
-            >
-              <button
-                type="button"
-                onClick={handleToggleToc}
-                aria-pressed={tocOpen}
-                title={
-                  tocOpen
-                    ? "Hide table of contents"
-                    : "Show table of contents"
-                }
-                aria-label="Toggle table of contents"
-                data-testid="toggle-toc-panel-button"
-                className={`pressable inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
-                  tocOpen
-                    ? "bg-white text-zinc-900 shadow-2xs"
-                    : "text-zinc-500 hover:text-zinc-900"
-                }`}
+            {/* Tablet/Desktop Controls (md+) — moved to clean sub-bar on mobile (< md) to prevent header crowding */}
+            <div className="hidden items-center gap-1.5 md:flex">
+              <div
+                role="group"
+                aria-label="Side panels"
+                className="flex items-center gap-0.5 rounded-lg border border-zinc-200/90 bg-[#fafafa] p-0.5"
               >
-                <ListTree
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                <span className="hidden md:inline">Outline</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleToggleToc}
+                  aria-pressed={tocOpen}
+                  title={
+                    tocOpen
+                      ? "Hide table of contents"
+                      : "Show table of contents"
+                  }
+                  aria-label="Toggle table of contents"
+                  data-testid="toggle-toc-panel-button"
+                  className={`pressable inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                    mobileTocActive
+                      ? "bg-white text-zinc-900 shadow-2xs"
+                      : "text-zinc-500 hover:text-zinc-900"
+                  } ${
+                    tocOpen
+                      ? "lg:bg-white lg:text-zinc-900 lg:shadow-2xs"
+                      : "lg:bg-transparent lg:text-zinc-500 lg:hover:text-zinc-900"
+                  }`}
+                >
+                  <ListTree
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>Outline</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={handleToggleComments}
-                aria-pressed={commentsOpen}
-                title={
-                  commentsOpen ? "Hide comments panel" : "Show comments panel"
-                }
-                aria-label="Toggle comments panel"
-                data-testid="toggle-comments-panel-button"
-                className={`pressable inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
-                  commentsOpen
-                    ? "bg-white text-zinc-900 shadow-2xs"
-                    : "text-zinc-500 hover:text-zinc-900"
-                }`}
-              >
-                <MessageSquare
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                <span className="hidden md:inline">Comments</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleToggleComments}
+                  aria-pressed={commentsOpen}
+                  title={
+                    commentsOpen ? "Hide comments panel" : "Show comments panel"
+                  }
+                  aria-label="Toggle comments panel"
+                  data-testid="toggle-comments-panel-button"
+                  className={`pressable inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                    mobileCommentsActive
+                      ? "bg-white text-zinc-900 shadow-2xs"
+                      : "text-zinc-500 hover:text-zinc-900"
+                  } ${
+                    commentsOpen
+                      ? "lg:bg-white lg:text-zinc-900 lg:shadow-2xs"
+                      : "lg:bg-transparent lg:text-zinc-500 lg:hover:text-zinc-900"
+                  }`}
+                >
+                  <MessageSquare
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span>Comments</span>
+                </button>
+              </div>
+
+              {/* Quiet Monochrome Save Status Indicator */}
+              {canEdit ? (
+                <span
+                  aria-live="polite"
+                  data-testid="save-status-indicator"
+                  className="hidden items-center gap-1 px-1 text-xs text-zinc-500 xl:inline-flex"
+                >
+                  {saveStatus === "saving" ? (
+                    <>
+                      <Loader2
+                        className="h-3.5 w-3.5 animate-spin text-zinc-500"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>Saving…</span>
+                    </>
+                  ) : saveStatus === "saved" ? (
+                    <>
+                      <Check
+                        className="h-3.5 w-3.5 text-zinc-500"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>Saved</span>
+                    </>
+                  ) : saveStatus === "dirty" ? (
+                    <span className="text-zinc-500">Edited</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-red-600">
+                      <AlertCircle
+                        className="h-3.5 w-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span>Save failed</span>
+                    </span>
+                  )}
+                </span>
+              ) : null}
+
+              {/* Explicit Save Button */}
+              {canEdit ? (
+                <button
+                  type="button"
+                  disabled={saveStatus === "saving"}
+                  onClick={handleImmediateSave}
+                  data-testid="save-document-button"
+                  title="Save document (Ctrl+S)"
+                  aria-label="Save document"
+                  className={`pressable inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                    saveStatus === "dirty" || saveStatus === "error"
+                      ? "border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800"
+                      : "border-zinc-200/90 bg-white text-zinc-700 hover:bg-zinc-50"
+                  }`}
+                >
+                  <Save
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  <span className="hidden lg:inline">Save</span>
+                </button>
+              ) : null}
+
+              {/* Export / Download Dropdown */}
+              <ExportMenu
+                documentId={doc.id}
+                documentTitle={titleInput.trim() || doc.title}
+                onBeforeExport={flushUnsavedChanges}
+                onExportError={(msg) => setSaveError(msg)}
+              />
             </div>
 
-            {/* Quiet Monochrome Save Status Indicator */}
-            {canEdit ? (
-              <span
-                aria-live="polite"
-                data-testid="save-status-indicator"
-                className="hidden items-center gap-1 px-1 text-xs text-zinc-500 xl:inline-flex"
-              >
-                {saveStatus === "saving" ? (
-                  <>
-                    <Loader2
-                      className="h-3.5 w-3.5 animate-spin text-zinc-500"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-                    <span>Saving…</span>
-                  </>
-                ) : saveStatus === "saved" ? (
-                  <>
-                    <Check
-                      className="h-3.5 w-3.5 text-zinc-500"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-                    <span>Saved</span>
-                  </>
-                ) : saveStatus === "dirty" ? (
-                  <span className="text-zinc-500">Edited</span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-red-600">
-                    <AlertCircle
-                      className="h-3.5 w-3.5"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
-                    <span>Save failed</span>
-                  </span>
-                )}
-              </span>
-            ) : null}
-
-            {/* Explicit Save Button */}
-            {canEdit ? (
-              <button
-                type="button"
-                disabled={saveStatus === "saving"}
-                onClick={() => {
-                  if (pendingSaveTimerRef.current) {
-                    clearTimeout(pendingSaveTimerRef.current);
-                  }
-                  void persistChanges(titleInput, editorContent);
-                }}
-                data-testid="save-document-button"
-                title="Save document (Ctrl+S)"
-                aria-label="Save document"
-                className={`pressable inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
-                  saveStatus === "dirty" || saveStatus === "error"
-                    ? "border-zinc-900 bg-zinc-900 text-white hover:bg-zinc-800"
-                    : "border-zinc-200/90 bg-white text-zinc-700 hover:bg-zinc-50"
-                }`}
-              >
-                <Save
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                <span className="hidden sm:inline">Save</span>
-              </button>
-            ) : null}
-
-            {/* Export / Download Dropdown (PDF, DOCX, Markdown, TXT, HTML) */}
-            <ExportMenu
-              documentId={doc.id}
-              documentTitle={titleInput.trim() || doc.title}
-              onBeforeExport={async () => {
-                if (canEdit && saveStatus === "dirty") {
-                  if (pendingSaveTimerRef.current) {
-                    clearTimeout(pendingSaveTimerRef.current);
-                  }
-                  await persistChanges(
-                    latestDraftRef.current.title,
-                    latestDraftRef.current.content
-                  );
-                }
-              }}
-              onExportError={(msg) => setSaveError(msg)}
-            />
-
-            {/* Share Button */}
+            {/* Share Button (always accessible in Row 1) */}
             <button
               type="button"
               onClick={() => setShareModalOpen(true)}
               data-testid="open-share-modal-button"
-              className="pressable inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-900 px-3 text-xs font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:outline-none"
+              className="pressable inline-flex h-8 items-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 text-xs font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:outline-none sm:px-3"
             >
               <Users
                 className="h-3.5 w-3.5"
@@ -670,7 +695,7 @@ export function DocumentEditorClient({
                 onClick={() => setDeleteModalOpen(true)}
                 title="Delete document"
                 aria-label="Delete document"
-                className="pressable flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+                className="pressable hidden h-8 w-8 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none md:flex"
               >
                 <Trash2
                   className="h-4 w-4"
@@ -681,20 +706,150 @@ export function DocumentEditorClient({
             ) : null}
           </div>
         }
+        mobileSubBar={
+          <>
+            {/* Left of Mobile Sub-bar: Outline & Comments Drawer Toggles */}
+            <div
+              role="group"
+              aria-label="Document panels"
+              className="flex items-center gap-0.5 rounded-lg border border-zinc-200/90 bg-[#fafafa] p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  setMobileDrawer((prev) => (prev === "toc" ? null : "toc"))
+                }
+                aria-pressed={mobileTocActive}
+                data-testid="mobile-toggle-toc-button"
+                className={`pressable inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                  mobileTocActive
+                    ? "bg-white text-zinc-900 shadow-2xs"
+                    : "text-zinc-600 hover:text-zinc-900"
+                }`}
+              >
+                <ListTree
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span>Outline</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setMobileDrawer((prev) =>
+                    prev === "comments" ? null : "comments"
+                  )
+                }
+                aria-pressed={mobileCommentsActive}
+                data-testid="mobile-toggle-comments-button"
+                className={`pressable inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                  mobileCommentsActive
+                    ? "bg-white text-zinc-900 shadow-2xs"
+                    : "text-zinc-600 hover:text-zinc-900"
+                }`}
+              >
+                <MessageSquare
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span>Comments</span>
+              </button>
+            </div>
+
+            {/* Right of Mobile Sub-bar: Save, Export & Delete */}
+            <div className="flex items-center gap-1.5">
+              {canEdit ? (
+                <button
+                  type="button"
+                  disabled={saveStatus === "saving"}
+                  onClick={handleImmediateSave}
+                  data-testid="mobile-save-document-button"
+                  title="Save document"
+                  aria-label="Save document"
+                  className={`pressable inline-flex h-7.5 items-center gap-1 rounded-lg border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                    saveStatus === "dirty" || saveStatus === "error"
+                      ? "border-zinc-900 bg-zinc-900 text-white"
+                      : "border-zinc-200/90 bg-white text-zinc-700"
+                  }`}
+                >
+                  {saveStatus === "saving" ? (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Save
+                      className="h-3.5 w-3.5"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="text-[11px]">
+                    {saveStatus === "saving"
+                      ? "Saving"
+                      : saveStatus === "dirty"
+                        ? "Save"
+                        : "Saved"}
+                  </span>
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600">
+                  <Eye
+                    className="h-3 w-3 text-zinc-400"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                  View only
+                </span>
+              )}
+
+              <ExportMenu
+                documentId={doc.id}
+                documentTitle={titleInput.trim() || doc.title}
+                onBeforeExport={flushUnsavedChanges}
+                onExportError={(msg) => setSaveError(msg)}
+                testId="mobile-export-menu-button"
+              />
+
+              {doc.isOwner ? (
+                <button
+                  type="button"
+                  onClick={() => setDeleteModalOpen(true)}
+                  title="Delete document"
+                  aria-label="Delete document"
+                  className="pressable flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+                >
+                  <Trash2
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                </button>
+              ) : null}
+            </div>
+          </>
+        }
       />
 
-      <main id="main-content" className="mx-auto max-w-[1440px] px-4 sm:px-6">
+      <main
+        id="main-content"
+        className="mx-auto max-w-[1440px] px-3 sm:px-6"
+      >
         {saveError ? (
-          <div className="mx-auto mt-4 max-w-3xl">
+          <div className="mx-auto mt-3 max-w-3xl sm:mt-4">
             <div
               role="alert"
-              className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/70 px-4 py-2.5 text-xs text-red-700"
+              className="flex items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3.5 py-2.5 text-xs text-red-700"
             >
               <span>{saveError}</span>
               <button
                 type="button"
                 onClick={() => void persistChanges(titleInput, editorContent)}
-                className="pressable rounded-md bg-zinc-900 px-2.5 py-1 font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+                className="pressable shrink-0 rounded-md bg-zinc-900 px-2.5 py-1 font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
               >
                 Retry save
               </button>
@@ -703,8 +858,8 @@ export function DocumentEditorClient({
         ) : null}
 
         {/* 3-Column Toggle-able Workspace Layout */}
-        <div className="flex items-start justify-center gap-6 pt-6">
-          {/* Left Side Panel: Table of Contents (Desktop) */}
+        <div className="flex items-start justify-center gap-6 pt-3 sm:pt-6">
+          {/* Left Side Panel: Table of Contents (Desktop >= lg) */}
           {tocOpen ? (
             <div className="sticky top-[74px] hidden w-64 shrink-0 lg:block">
               <TableOfContentsPanel
@@ -731,7 +886,7 @@ export function DocumentEditorClient({
             />
           </div>
 
-          {/* Right Side Panel: Comments — Coming Soon (Desktop) */}
+          {/* Right Side Panel: Comments — Coming Soon (Desktop >= lg) */}
           {commentsOpen ? (
             <div className="sticky top-[74px] hidden min-h-[320px] w-68 shrink-0 lg:block">
               <CommentsComingSoonPanel onHide={() => setCommentsOpen(false)} />
@@ -743,7 +898,7 @@ export function DocumentEditorClient({
       {/* Mobile / Tablet Slide-Over Drawer (< lg screens) */}
       {mobileDrawer ? (
         <div
-          className="fixed inset-0 z-40 flex bg-zinc-950/30 lg:hidden"
+          className="fixed inset-0 z-40 flex bg-zinc-950/35 lg:hidden"
           role="dialog"
           aria-modal="true"
           aria-label={
@@ -756,8 +911,10 @@ export function DocumentEditorClient({
           }}
         >
           <div
-            className={`h-full w-76 max-w-[85vw] p-3 ${
-              mobileDrawer === "comments" ? "ml-auto" : "mr-auto"
+            className={`h-full w-76 max-w-[86vw] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] px-3 ${
+              mobileDrawer === "comments"
+                ? "animate-drawer-right ml-auto"
+                : "animate-drawer-left mr-auto"
             }`}
           >
             {mobileDrawer === "toc" ? (
