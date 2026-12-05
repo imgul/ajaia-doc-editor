@@ -21,10 +21,16 @@ The goal within a strict ~4-hour timebox was not to clone Google Docs' surface a
 | **Complex binary imports (`.docx`, `.pdf`, inline images)** | Reliable `.docx`/`.pdf` layout extraction is brittle and heavy. Restricting uploads explicitly to UTF-8 `.txt` and `.md` files (max 2 MB) delivers deterministic, lossless block conversion into TipTap JSON. |
 | **Comments, suggestions, pagination rulers, & version history** | Valuable in mature editors, secondary to rock-solid editing, persistence, and permission boundaries in an MVP slice. |
 
-### Single Chosen Stretch Enhancement
-Once core flows were solid, we added **role-based sharing permissions (`Can edit` vs. `Can view`)** as our single intentional stretch:
-- Owners choose `Can edit` or `Can view` when granting or updating access.
-- `Can view` collaborators get a read-only TipTap canvas with formatting controls hidden, and server `PATCH` / `DELETE` / `POST /shares` endpoints reject unauthorized mutations with `403 Forbidden`.
+### Chosen Stretch Enhancements
+Once all core requirements were solid and verified, we added two focused stretch capabilities from the prompt:
+1. **Role-based sharing permissions (`Can edit` vs. `Can view`):**
+   - Owners choose `Can edit` or `Can view` when granting or updating collaborator access.
+   - `Can view` collaborators get a read-only TipTap canvas with formatting controls hidden, and server `PATCH` / `DELETE` / `POST /shares` endpoints reject unauthorized mutations with `403 Forbidden`.
+2. **Export to PDF, Markdown, Word (`.docx`), Plain Text, and HTML:**
+   - Authenticated server endpoint (`GET /api/documents/[id]/export?format=pdf|docx|md|txt|html`) plus an **Export** menu in the editor (which flushes unsaved edits before downloading) and 1-click **Download PDF** on workspace cards.
+   - Uses `pdf-lib` for multi-page vector PDF typesetting and `fflate` for OpenXML `.docx` generation, alongside lossless `.md` round-tripping.
+3. **Toggle-able 3-Pane Reading & Writing Workspace:**
+   - Added a live **Table of contents** panel on the left (`H1`–`H3` outline with scroll tracking and jump-to-heading) and a **Comments** side panel on the right explicitly marked **"Coming soon"** (preserving deliberate scope discipline while establishing the layout architecture), both independently toggle-able for distraction-free writing.
 
 ---
 
@@ -71,11 +77,16 @@ Because authentication uses seeded accounts rather than Supabase GoTrue JWTs in 
 
 ### Working End-to-End Today
 - Create, rename, rich-text format (`H1`–`H3`, bold, italic, underline, bullet & numbered lists), auto-save, `Cmd/Ctrl+S` save, delete, and reopen documents across browser refreshes.
+- Toggle-able 3-pane editor layout with a live **Table of contents** outline on the left and a **Comments ("Coming soon")** panel on the right.
 - Upload `.txt` and `.md` files (with extension, size, empty-file, and binary null-byte validation) -> archive in Supabase Storage -> convert into structured editable TipTap documents.
+- Export any accessible document as **PDF (`.pdf`)**, **Word (`.docx`)**, **Markdown (`.md`)**, **Plain text (`.txt`)**, or **HTML (`.html`)**, plus clean `@media print` support.
 - Share documents with `Can edit` or `Can view` permissions, update permissions, revoke access, and view clear Owned vs. Shared distinctions across 4 seeded personas.
 
+### Incomplete / Scoped-Out Surface
+- **Inline Comment Threads (`Comments` right-hand panel):** The toggle-able right-hand **Comments** panel is intentionally stubbed as **"Coming soon"** rather than shipping half-baked anchor ranges without ProseMirror position-mapping across edits.
+
 ### What I Would Build Next with Another 2–4 Hours
-1. **Optimistic concurrency / conflict detection:** Include `updated_at` (or an integer `version` column) on `PATCH /api/documents/[id]` so two editors saving simultaneously get a clean merge/reload prompt instead of silent last-write-wins overwrite.
-2. **Lightweight presence indicators:** Use Supabase Realtime Presence channels to display active viewer/editor avatars in the document header.
-3. **Markdown & PDF export:** Add a 1-click serializer from TipTap JSON back to `.md` and print-styled PDF export.
-4. **Playwright browser E2E suite:** Complement the Vitest domain/store tests with headless browser tests exercising toolbar interactions and drag-and-drop uploads.
+1. **Anchored inline comments & resolution threads:** Activate the right-hand Comments panel by storing ProseMirror mark anchors + `document_comments` rows in Postgres with resolve/reopen states.
+2. **Optimistic concurrency / conflict detection:** Include `updated_at` (or an integer `version` column) on `PATCH /api/documents/[id]` so two editors saving simultaneously get a clean merge/reload prompt instead of silent last-write-wins overwrite.
+3. **Lightweight presence indicators & version snapshots:** Use Supabase Realtime Presence channels to display active viewer/editor avatars in the document header alongside periodic document snapshots.
+4. **Playwright browser E2E suite:** Complement the 10 Vitest domain/store/export specs with headless browser tests exercising toolbar interactions, side-panel toggles, and file uploads.
