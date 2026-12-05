@@ -509,4 +509,261 @@ describe("Ajaia Docs — Core Document, Upload, Auth & Sharing Workflows", () =>
       expect(htmlString).toContain("<u>Markdown</u>");
     });
   });
+
+  describe("7. Contextual commenting & thread resolution RBAC", () => {
+    const priya = SEEDED_USERS[2]; // Engineering Manager
+
+    it("lets owners and editors post/resolve quoted comments while restricting viewers to read-only", async () => {
+      const store = new InMemoryDocumentStore();
+      const doc = await store.createDocument({
+        ownerId: alex.id,
+        title: "API Contract Proposal",
+      });
+
+      await store.shareDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        targetEmailOrUserId: sam.email,
+        permission: "edit",
+      });
+      await store.shareDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        targetEmailOrUserId: priya.email,
+        permission: "view",
+      });
+
+      // Unshared user (Omar) gets 403 on read & write
+      await expect(store.listComments(doc.id, omar.id)).rejects.toMatchObject({
+        status: 403,
+      });
+      await expect(
+        store.createComment({
+          actorUserId: omar.id,
+          documentId: doc.id,
+          body: "Should fail",
+        })
+      ).rejects.toMatchObject({ status: 403 });
+
+      // Editor (Sam) posts a comment with quoted selection
+      const samComment = await store.createComment({
+        actorUserId: sam.id,
+        documentId: doc.id,
+        body: "Let's tighten error status codes here.",
+        quotedText: "  error   status codes  ",
+      });
+      expect(samComment.quotedText).toBe("error status codes");
+      expect(samComment.resolved).toBe(false);
+      expect(samComment.author.id).toBe(sam.id);
+
+      // Viewer (Priya) can read comments, but cannot post or resolve
+      const priyaVisible = await store.listComments(doc.id, priya.id);
+      expect(priyaVisible).toHaveLength(1);
+
+      await expect(
+        store.createComment({
+          actorUserId: priya.id,
+          documentId: doc.id,
+          body: "Viewer comment attempt",
+        })
+      ).rejects.toMatchObject({ status: 403 });
+
+      await expect(
+        store.updateComment({
+          actorUserId: priya.id,
+          documentId: doc.id,
+          commentId: samComment.id,
+          resolved: true,
+        })
+      ).rejects.toMatchObject({ status: 403 });
+
+      // Owner (Alex) resolves Sam's comment
+      const resolved = await store.updateComment({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        commentId: samComment.id,
+        resolved: true,
+      });
+      expect(resolved.resolved).toBe(true);
+
+      // Non-author editor cannot delete Alex's comment, whereas document owner CAN delete any comment
+      const alexComment = await store.createComment({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        body: "Addressed in v2.",
+      });
+      await expect(
+        store.deleteComment({
+          actorUserId: sam.id,
+          documentId: doc.id,
+          commentId: alexComment.id,
+        })
+      ).rejects.toMatchObject({ status: 403 });
+
+      await store.deleteComment({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        commentId: samComment.id,
+      });
+      expect(await store.listComments(doc.id, alex.id)).toHaveLength(1);
+    });
+  });
+
+  describe("8. Document version history, autosave coalescing & non-destructive restore", () => {
+    const priya = SEEDED_USERS[2];
+
+    it("coalesces rapid autosaves, records manual checkpoints, and restores previous versions safely", async () => {
+      const store = new InMemoryDocumentStore();
+      const doc = await store.createDocument({
+        ownerId: alex.id,
+        title: "Release Checklist v1",
+        content: markdownToTipTap("# Release v1\n\nInitial baseline."),
+      });
+
+      await store.shareDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        targetEmailOrUserId: priya.email,
+        permission: "view",
+      });
+
+      const vInitial = await store.listVersions(doc.id, alex.id);
+      expect(vInitial).toHaveLength(1);
+      expect(vInitial[0].reason).toBe("Initial version");
+
+      // Two rapid autosaves by Alex coalesce into a single "Autosave checkpoint" entry
+      await store.updateDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        title: "Release Checklist v2 (Draft A)",
+        content: markdownToTipTap("# Release v2\n\nDraft A."),
+        checkpointReason: "Autosave checkpoint",
+      });
+      await store.updateDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        title: "Release Checklist v2 (Draft B)",
+        content: markdownToTipTap("# Release v2\n\nDraft B."),
+        checkpointReason: "Autosave checkpoint",
+      });
+
+      const afterAutosaves = await store.listVersions(doc.id, alex.id);
+      expect(afterAutosaves).toHaveLength(2);
+      expect(afterAutosaves[0].title).toBe("Release Checklist v2 (Draft B)");
+      expect(afterAutosaves[0].reason).toBe("Autosave checkpoint");
+
+      // Explicit manual save creates a distinct checkpoint
+      await store.updateDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        title: "Release Checklist v3 (Final)",
+        content: markdownToTipTap("# Release v3\n\nApproved copy."),
+        checkpointReason: "Manual save",
+      });
+      const afterManual = await store.listVersions(doc.id, alex.id);
+      expect(afterManual).toHaveLength(3);
+      expect(afterManual[0].reason).toBe("Manual save");
+
+      // View-only collaborator can inspect versions, but cannot create checkpoints or restore
+      expect(await store.listVersions(doc.id, priya.id)).toHaveLength(3);
+      await expect(
+        store.createVersionCheckpoint({
+          actorUserId: priya.id,
+          documentId: doc.id,
+        })
+      ).rejects.toMatchObject({ status: 403 });
+      await expect(
+        store.restoreDocumentVersion({
+          actorUserId: priya.id,
+          documentId: doc.id,
+          versionId: vInitial[0].id,
+        })
+      ).rejects.toMatchObject({ status: 403 });
+
+      // Owner restores back to v1 -> document title & content revert and a "Restored version" checkpoint is appended
+      const restored = await store.restoreDocumentVersion({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        versionId: vInitial[0].id,
+      });
+      expect(restored.document.title).toBe("Release Checklist v1");
+      expect(restored.versions[0].reason).toBe("Restored version");
+      expect(restored.versions[0].title).toBe("Release Checklist v1");
+    });
+  });
+
+  describe("9. Real-time collaboration presence heartbeats & role clamping", () => {
+    const priya = SEEDED_USERS[2];
+
+    it("tracks multi-tab collaborators, clamps view-only users to viewing, and cleans up departing tabs", async () => {
+      const store = new InMemoryDocumentStore();
+      const doc = await store.createDocument({
+        ownerId: alex.id,
+        title: "Live Collaboration Spec",
+      });
+
+      await store.shareDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        targetEmailOrUserId: sam.email,
+        permission: "edit",
+      });
+      await store.shareDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        targetEmailOrUserId: priya.email,
+        permission: "view",
+      });
+
+      // Unshared user cannot read or spoof presence
+      await expect(
+        store.upsertPresence({
+          actorUserId: omar.id,
+          documentId: doc.id,
+          tabId: "tab-omar",
+          status: "viewing",
+        })
+      ).rejects.toMatchObject({ status: 403 });
+
+      // Alex opens 2 tabs (one viewing, one editing) -> aggregated as editing with tabCount 2
+      await store.upsertPresence({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        tabId: "tab-alex-1",
+        status: "viewing",
+      });
+      await store.upsertPresence({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        tabId: "tab-alex-2",
+        status: "editing",
+      });
+
+      // Priya (view-only) attempts to report "editing" -> clamped server-side to "viewing"
+      const list = await store.upsertPresence({
+        actorUserId: priya.id,
+        documentId: doc.id,
+        tabId: "tab-priya-1",
+        status: "editing",
+      });
+
+      expect(list).toHaveLength(2);
+      const alexPresence = list.find((c) => c.user.id === alex.id);
+      const priyaPresence = list.find((c) => c.user.id === priya.id);
+      expect(alexPresence?.status).toBe("editing");
+      expect(alexPresence?.tabCount).toBe(2);
+      expect(priyaPresence?.status).toBe("viewing");
+      expect(priyaPresence?.accessRole).toBe("view");
+
+      // Closing Priya's tab removes her from active presence
+      await store.removePresence({
+        actorUserId: priya.id,
+        documentId: doc.id,
+        tabId: "tab-priya-1",
+      });
+      const remaining = await store.listPresence(doc.id, alex.id);
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].user.id).toBe(alex.id);
+    });
+  });
 });

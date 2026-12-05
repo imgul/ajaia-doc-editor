@@ -57,3 +57,39 @@ export interface DocumentDetail extends DocumentSummary {
   content: TipTapDoc;
   sourceFilePath: string | null;
 }
+
+export type PresenceStatus = "viewing" | "editing";
+
+export interface DocumentCommentView {
+  id: string;
+  documentId: string;
+  body: string;
+  quotedText: string | null;
+  resolved: boolean;
+  createdAt: string;
+  updatedAt: string;
+  author: PublicUser;
+}
+
+export interface DocumentVersionSummary {
+  id: string;
+  documentId: string;
+  title: string;
+  snippet: string;
+  wordCount: number;
+  reason: string;
+  createdAt: string;
+  author: PublicUser;
+}
+
+export interface DocumentVersionDetail extends DocumentVersionSummary {
+  content: TipTapDoc;
+}
+
+export interface DocumentCollaboratorPresence {
+  user: PublicUser;
+  status: PresenceStatus;
+  accessRole: Exclude<DocumentAccessRole, "none">;
+  lastSeenAt: string;
+  tabCount: number;
+}

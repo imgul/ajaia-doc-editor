@@ -64,6 +64,29 @@ export interface SeedShareRecord {
   createdAt: string;
 }
 
+export interface SeedCommentRecord {
+  id: string;
+  documentId: string;
+  authorId: string;
+  body: string;
+  quotedText: string | null;
+  resolved: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SeedVersionRecord {
+  id: string;
+  documentId: string;
+  authorId: string;
+  title: string;
+  content: TipTapDoc;
+  snippet: string;
+  wordCount: number;
+  reason: string;
+  createdAt: string;
+}
+
 export const SEEDED_DOCUMENTS: SeedDocumentRecord[] = [
   {
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
@@ -411,5 +434,95 @@ export const SEEDED_SHARES: SeedShareRecord[] = [
     sharedWithUserId: "11111111-1111-4111-8111-111111111111",
     permission: "view",
     createdAt: "2026-12-05T03:00:00.000Z",
+  },
+];
+
+export const SEEDED_COMMENTS: SeedCommentRecord[] = [
+  {
+    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee1",
+    documentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    authorId: "22222222-2222-4222-8222-222222222222",
+    body: "Refined the typography scale and monochrome icon strokes across desktop and mobile. Ready for stakeholder walkthrough.",
+    quotedText: "focused MVP release",
+    resolved: false,
+    createdAt: "2026-12-05T09:45:00.000Z",
+    updatedAt: "2026-12-05T09:45:00.000Z",
+  },
+  {
+    id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeee2",
+    documentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    authorId: "11111111-1111-4111-8111-111111111111",
+    body: "Confirmed view-only collaborators receive 403 on write attempts while retaining read and PDF export access.",
+    quotedText: "Explicit sharing",
+    resolved: true,
+    createdAt: "2026-12-05T09:20:00.000Z",
+    updatedAt: "2026-12-05T09:35:00.000Z",
+  },
+];
+
+export const SEEDED_VERSIONS: SeedVersionRecord[] = [
+  {
+    id: "ffffffff-ffff-4fff-8fff-fffffffffff1",
+    documentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    authorId: "11111111-1111-4111-8111-111111111111",
+    title: "Ajaia Q4 Product Launch Brief (Initial Outline)",
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 1 },
+          content: [{ type: "text", text: "Ajaia Q4 Product Launch Brief" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Initial launch outline covering core rich-text authoring, Markdown/text file imports, and explicit collaborator sharing.",
+            },
+          ],
+        },
+      ],
+    },
+    snippet:
+      "Ajaia Q4 Product Launch Brief Initial launch outline covering core rich-text authoring, Markdown/text file imports, and explicit collaborator sharing.",
+    wordCount: 21,
+    reason: "Initial version",
+    createdAt: "2026-12-05T08:30:00.000Z",
+  },
+  {
+    id: "ffffffff-ffff-4fff-8fff-fffffffffff2",
+    documentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+    authorId: "11111111-1111-4111-8111-111111111111",
+    title: SEEDED_DOCUMENTS[0].title,
+    content: SEEDED_DOCUMENTS[0].content,
+    snippet:
+      "Ajaia Q4 Product Launch Brief This collaborative brief outlines our focused MVP release for the lightweight document workspace...",
+    wordCount: 137,
+    reason: "Manual save",
+    createdAt: "2026-12-05T10:15:00.000Z",
+  },
+  {
+    id: "ffffffff-ffff-4fff-8fff-fffffffffff3",
+    documentId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1",
+    authorId: "22222222-2222-4222-8222-222222222222",
+    title: SEEDED_DOCUMENTS[1].title,
+    content: SEEDED_DOCUMENTS[1].content,
+    snippet: "Design System Notes Shared by Sam Chen with Alex Rivera as an Editor.",
+    wordCount: 44,
+    reason: "Imported from file",
+    createdAt: SEEDED_DOCUMENTS[1].createdAt,
+  },
+  {
+    id: "ffffffff-ffff-4fff-8fff-fffffffffff4",
+    documentId: "cccccccc-cccc-4ccc-8ccc-ccccccccccc1",
+    authorId: "33333333-3333-4333-8333-333333333333",
+    title: SEEDED_DOCUMENTS[2].title,
+    content: SEEDED_DOCUMENTS[2].content,
+    snippet: "Architecture Review Checklist Owned by Priya Patel and shared with Alex Rivera as View only.",
+    wordCount: 45,
+    reason: "Initial version",
+    createdAt: SEEDED_DOCUMENTS[2].createdAt,
   },
 ];

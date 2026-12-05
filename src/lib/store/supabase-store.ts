@@ -9,13 +9,18 @@ import {
 } from "../access";
 import { toPublicUser } from "../auth";
 import {
+  countWordsAndChars,
   createEmptyTipTapDoc,
   extractPlainTextSnippet,
 } from "../markdown-to-tiptap";
 import type {
+  DocumentCollaboratorPresence,
+  DocumentCommentView,
   DocumentDetail,
   DocumentShareView,
   DocumentSummary,
+  DocumentVersionDetail,
+  PresenceStatus,
   PublicUser,
   SharePermission,
   TipTapDoc,
@@ -23,20 +28,33 @@ import type {
 } from "../types";
 import {
   sanitizeStorageSegment,
+  validateCheckpointReason,
+  validateCommentBody,
+  validateCommentQuote,
   validateDocumentTitle,
+  validatePresenceInput,
   validateSharePermission,
   validateTipTapContent,
 } from "../validation";
+import { AUTOSAVE_COALESCE_MS, PRESENCE_TTL_MS } from "./memory-store";
 import {
+  type CreateCommentInput,
   type CreateDocumentInput,
+  type CreateVersionCheckpointInput,
+  type DeleteCommentInput,
   type DocumentStore,
+  type RemovePresenceInput,
+  type RestoreVersionInput,
   type RevokeShareInput,
   type ShareDocumentInput,
   StoreError,
+  type UpdateCommentInput,
   type UpdateDocumentInput,
+  type UpsertPresenceInput,
 } from "./types";
 
 const UPLOAD_BUCKET = "document-uploads";
+const MAX_VERSIONS_PER_DOC = 50;
 
 interface DbPublicUserRow {
   id: string;
@@ -70,6 +88,37 @@ interface DbShareRow {
   created_at: string;
 }
 
+interface DbCommentRow {
+  id: string;
+  document_id: string;
+  author_id: string;
+  body: string;
+  quoted_text: string | null;
+  resolved: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface DbVersionRow {
+  id: string;
+  document_id: string;
+  author_id: string;
+  title: string;
+  content: TipTapDoc;
+  snippet: string;
+  word_count: number;
+  reason: string;
+  created_at: string;
+}
+
+interface DbPresenceRow {
+  document_id: string;
+  user_id: string;
+  tab_id: string;
+  status: PresenceStatus;
+  last_seen_at: string;
+}
+
 function mapUserRow(row: DbUserRow): UserRecord {
   return {
     id: row.id,
@@ -80,6 +129,15 @@ function mapUserRow(row: DbUserRow): UserRecord {
     passwordHash: row.password_hash,
     createdAt: row.created_at,
   };
+}
+
+function sameDocSnapshot(
+  aTitle: string,
+  aContent: TipTapDoc,
+  bTitle: string,
+  bContent: TipTapDoc
+): boolean {
+  return aTitle === bTitle && JSON.stringify(aContent) === JSON.stringify(bContent);
 }
 
 export class SupabaseDocumentStore implements DocumentStore {
@@ -160,6 +218,213 @@ export class SupabaseDocumentStore implements DocumentStore {
       throw new StoreError(`Failed to load document shares: ${error.message}`, 500);
     }
     return (data ?? []) as DbShareRow[];
+  }
+
+  private async fetchDocAndAccess(documentId: string, actorUserId: string) {
+    const [docRes, shareRows, usersMap] = await Promise.all([
+      this.supabase
+        .from("documents")
+        .select(
+          "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
+        )
+        .eq("id", documentId)
+        .maybeSingle(),
+      this.fetchSharesForDocuments([documentId]).catch(() => [] as DbShareRow[]),
+      this.fetchUsersMap(),
+    ]);
+
+    if (docRes.error) {
+      if (docRes.error.code === "22P02") {
+        throw new StoreError("Document not found.", 404);
+      }
+      throw new StoreError(`Failed to fetch document: ${docRes.error.message}`, 500);
+    }
+    if (!docRes.data) {
+      throw new StoreError("Document not found.", 404);
+    }
+
+    const docRow = docRes.data as DbDocumentRow;
+    const grants: ShareGrant[] = shareRows.map((s) => ({
+      sharedWithUserId: s.shared_with_user_id,
+      permission: s.permission,
+    }));
+    const role = resolveDocumentAccess(actorUserId, docRow.owner_id, grants);
+
+    return { docRow, shareRows, grants, role, usersMap };
+  }
+
+  private mapCommentRow(
+    row: DbCommentRow,
+    usersMap: Map<string, PublicUser>
+  ): DocumentCommentView {
+    const author = usersMap.get(row.author_id);
+    if (!author) {
+      throw new StoreError("Comment author record is missing.", 500);
+    }
+    return {
+      id: row.id,
+      documentId: row.document_id,
+      body: row.body,
+      quotedText: row.quoted_text,
+      resolved: row.resolved,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+      author,
+    };
+  }
+
+  private mapVersionRow(
+    row: DbVersionRow,
+    usersMap: Map<string, PublicUser>
+  ): DocumentVersionDetail {
+    const author = usersMap.get(row.author_id);
+    if (!author) {
+      throw new StoreError("Version author record is missing.", 500);
+    }
+    const contentCheck = validateTipTapContent(row.content);
+    const normalizedContent = contentCheck.ok
+      ? contentCheck.value
+      : createEmptyTipTapDoc();
+    return {
+      id: row.id,
+      documentId: row.document_id,
+      title: row.title,
+      snippet: row.snippet || extractPlainTextSnippet(normalizedContent),
+      wordCount: row.word_count,
+      reason: row.reason,
+      createdAt: row.created_at,
+      author,
+      content: normalizedContent,
+    };
+  }
+
+  private async recordVersionRow(params: {
+    docRow: DbDocumentRow;
+    authorId: string;
+    reason: string;
+    coalesceAutosave: boolean;
+    timestampIso?: string;
+  }): Promise<DbVersionRow> {
+    const nowIso = params.timestampIso ?? new Date().toISOString();
+    const contentCheck = validateTipTapContent(params.docRow.content);
+    const normalizedContent = contentCheck.ok
+      ? contentCheck.value
+      : createEmptyTipTapDoc();
+    const snippet = extractPlainTextSnippet(normalizedContent);
+    const wordCount = countWordsAndChars(normalizedContent).words;
+
+    const { data: latestRows } = await this.supabase
+      .from("document_versions")
+      .select(
+        "id, document_id, author_id, title, content, snippet, word_count, reason, created_at"
+      )
+      .eq("document_id", params.docRow.id)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    const latest = ((latestRows ?? []) as DbVersionRow[])[0];
+    const monotonicIso =
+      latest &&
+      new Date(nowIso).getTime() <= new Date(latest.created_at).getTime()
+        ? new Date(new Date(latest.created_at).getTime() + 1).toISOString()
+        : nowIso;
+
+    if (latest) {
+      const latestCheck = validateTipTapContent(latest.content);
+      const latestContent = latestCheck.ok
+        ? latestCheck.value
+        : createEmptyTipTapDoc();
+      const identical = sameDocSnapshot(
+        latest.title,
+        latestContent,
+        params.docRow.title,
+        normalizedContent
+      );
+
+      if (identical && params.coalesceAutosave) {
+        return latest;
+      }
+
+      if (
+        identical &&
+        latest.reason === params.reason &&
+        latest.author_id === params.authorId &&
+        Math.abs(
+          new Date(nowIso).getTime() - new Date(latest.created_at).getTime()
+        ) < 5_000
+      ) {
+        return latest;
+      }
+
+      if (
+        params.coalesceAutosave &&
+        latest.reason === "Autosave checkpoint" &&
+        params.reason === "Autosave checkpoint" &&
+        latest.author_id === params.authorId &&
+        new Date(monotonicIso).getTime() - new Date(latest.created_at).getTime() <
+          AUTOSAVE_COALESCE_MS
+      ) {
+        const { data: updated, error: updateErr } = await this.supabase
+          .from("document_versions")
+          .update({
+            title: params.docRow.title,
+            content: normalizedContent,
+            snippet,
+            word_count: wordCount,
+            created_at: monotonicIso,
+          })
+          .eq("id", latest.id)
+          .select(
+            "id, document_id, author_id, title, content, snippet, word_count, reason, created_at"
+          )
+          .single();
+
+        if (!updateErr && updated) {
+          return updated as DbVersionRow;
+        }
+      }
+    }
+
+    const { data: inserted, error: insertErr } = await this.supabase
+      .from("document_versions")
+      .insert({
+        document_id: params.docRow.id,
+        author_id: params.authorId,
+        title: params.docRow.title,
+        content: normalizedContent,
+        snippet,
+        word_count: wordCount,
+        reason: params.reason,
+        created_at: monotonicIso,
+      })
+      .select(
+        "id, document_id, author_id, title, content, snippet, word_count, reason, created_at"
+      )
+      .single();
+
+    if (insertErr || !inserted) {
+      throw new StoreError(
+        `Failed to record version checkpoint: ${insertErr?.message ?? "Unknown error"}`,
+        500
+      );
+    }
+
+    // Best-effort trim beyond MAX_VERSIONS_PER_DOC
+    const { data: allIds } = await this.supabase
+      .from("document_versions")
+      .select("id")
+      .eq("document_id", params.docRow.id)
+      .order("created_at", { ascending: false });
+    if (allIds && allIds.length > MAX_VERSIONS_PER_DOC) {
+      const staleIds = (allIds as { id: string }[])
+        .slice(MAX_VERSIONS_PER_DOC)
+        .map((r) => r.id);
+      if (staleIds.length > 0) {
+        await this.supabase.from("document_versions").delete().in("id", staleIds);
+      }
+    }
+
+    return inserted as DbVersionRow;
   }
 
   private assembleDetail(
@@ -282,29 +547,11 @@ export class SupabaseDocumentStore implements DocumentStore {
   }
 
   async getDocumentForUser(documentId: string, userId: string): Promise<DocumentDetail> {
-    const [docRes, shareRows, usersMap] = await Promise.all([
-      this.supabase
-        .from("documents")
-        .select(
-          "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
-        )
-        .eq("id", documentId)
-        .maybeSingle(),
-      this.fetchSharesForDocuments([documentId]).catch(() => [] as DbShareRow[]),
-      this.fetchUsersMap(),
-    ]);
-
-    if (docRes.error) {
-      if (docRes.error.code === "22P02") {
-        throw new StoreError("Document not found.", 404);
-      }
-      throw new StoreError(`Failed to fetch document: ${docRes.error.message}`, 500);
-    }
-    if (!docRes.data) {
-      throw new StoreError("Document not found.", 404);
-    }
-
-    return this.assembleDetail(docRes.data as DbDocumentRow, userId, shareRows, usersMap);
+    const { docRow, shareRows, usersMap } = await this.fetchDocAndAccess(
+      documentId,
+      userId
+    );
+    return this.assembleDetail(docRow, userId, shareRows, usersMap);
   }
 
   async createDocument(input: CreateDocumentInput): Promise<DocumentDetail> {
@@ -349,7 +596,16 @@ export class SupabaseDocumentStore implements DocumentStore {
       );
     }
 
-    return this.assembleDetail(data as DbDocumentRow, owner.id, [], usersMap);
+    const createdDoc = data as DbDocumentRow;
+    await this.recordVersionRow({
+      docRow: createdDoc,
+      authorId: owner.id,
+      reason: input.sourceFileName ? "Imported from file" : "Initial version",
+      coalesceAutosave: false,
+      timestampIso: createdDoc.created_at,
+    }).catch(() => null);
+
+    return this.assembleDetail(createdDoc, owner.id, [], usersMap);
   }
 
   async updateDocument(input: UpdateDocumentInput): Promise<DocumentDetail> {
@@ -377,37 +633,8 @@ export class SupabaseDocumentStore implements DocumentStore {
       patch.content = contentCheck.value;
     }
 
-    const [docRes, shareRows, usersMap] = await Promise.all([
-      this.supabase
-        .from("documents")
-        .select(
-          "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
-        )
-        .eq("id", input.documentId)
-        .maybeSingle(),
-      this.fetchSharesForDocuments([input.documentId]).catch(() => [] as DbShareRow[]),
-      this.fetchUsersMap(),
-    ]);
-
-    if (docRes.error) {
-      if (docRes.error.code === "22P02") {
-        throw new StoreError("Document not found.", 404);
-      }
-      throw new StoreError(`Failed to load document: ${docRes.error.message}`, 500);
-    }
-    if (!docRes.data) {
-      throw new StoreError("Document not found.", 404);
-    }
-
-    const existing = docRes.data as DbDocumentRow;
-    const role = resolveDocumentAccess(
-      input.actorUserId,
-      existing.owner_id,
-      shareRows.map((s) => ({
-        sharedWithUserId: s.shared_with_user_id,
-        permission: s.permission,
-      }))
-    );
+    const { docRow: existing, shareRows, role, usersMap } =
+      await this.fetchDocAndAccess(input.documentId, input.actorUserId);
 
     if (!canReadDocument(role)) {
       throw new StoreError("You do not have permission to access this document.", 403);
@@ -435,12 +662,22 @@ export class SupabaseDocumentStore implements DocumentStore {
       );
     }
 
-    return this.assembleDetail(
-      updatedData as DbDocumentRow,
-      input.actorUserId,
-      shareRows,
-      usersMap
+    const updatedRow = updatedData as DbDocumentRow;
+    const explicitReason = input.checkpointReason?.trim();
+    const reasonCheck = validateCheckpointReason(
+      explicitReason || "Autosave checkpoint"
     );
+    const reason = reasonCheck.ok ? reasonCheck.value : "Autosave checkpoint";
+
+    await this.recordVersionRow({
+      docRow: updatedRow,
+      authorId: input.actorUserId,
+      reason,
+      coalesceAutosave: !explicitReason || reason === "Autosave checkpoint",
+      timestampIso: updatedRow.updated_at,
+    }).catch(() => null);
+
+    return this.assembleDetail(updatedRow, input.actorUserId, shareRows, usersMap);
   }
 
   async deleteDocument(documentId: string, actorUserId: string): Promise<void> {
@@ -597,6 +834,557 @@ export class SupabaseDocumentStore implements DocumentStore {
     if (!deleted || deleted.length === 0) {
       throw new StoreError("Share record not found.", 404);
     }
+
+    await this.supabase
+      .from("document_presence")
+      .delete()
+      .eq("document_id", input.documentId)
+      .eq("user_id", input.targetUserId);
+  }
+
+  async listComments(
+    documentId: string,
+    actorUserId: string
+  ): Promise<DocumentCommentView[]> {
+    const { role, usersMap } = await this.fetchDocAndAccess(documentId, actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    const { data, error } = await this.supabase
+      .from("document_comments")
+      .select(
+        "id, document_id, author_id, body, quoted_text, resolved, created_at, updated_at"
+      )
+      .eq("document_id", documentId)
+      .order("created_at", { ascending: true });
+
+    if (error) {
+      throw new StoreError(`Failed to load comments: ${error.message}`, 500);
+    }
+
+    return ((data ?? []) as DbCommentRow[]).map((row) =>
+      this.mapCommentRow(row, usersMap)
+    );
+  }
+
+  async createComment(input: CreateCommentInput): Promise<DocumentCommentView> {
+    const { docRow, role, usersMap } = await this.fetchDocAndAccess(
+      input.documentId,
+      input.actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "View-only collaborators cannot post new comments.",
+        403
+      );
+    }
+
+    const bodyCheck = validateCommentBody(input.body);
+    if (!bodyCheck.ok) {
+      throw new StoreError(bodyCheck.error, 400);
+    }
+    const quoteCheck = validateCommentQuote(input.quotedText);
+    if (!quoteCheck.ok) {
+      throw new StoreError(quoteCheck.error, 400);
+    }
+
+    const now = new Date().toISOString();
+    const { data, error } = await this.supabase
+      .from("document_comments")
+      .insert({
+        document_id: docRow.id,
+        author_id: input.actorUserId,
+        body: bodyCheck.value,
+        quoted_text: quoteCheck.value,
+        resolved: false,
+        created_at: now,
+        updated_at: now,
+      })
+      .select(
+        "id, document_id, author_id, body, quoted_text, resolved, created_at, updated_at"
+      )
+      .single();
+
+    if (error || !data) {
+      throw new StoreError(
+        `Failed to save comment: ${error?.message ?? "Unknown error"}`,
+        500
+      );
+    }
+
+    return this.mapCommentRow(data as DbCommentRow, usersMap);
+  }
+
+  async updateComment(input: UpdateCommentInput): Promise<DocumentCommentView> {
+    const { role, usersMap } = await this.fetchDocAndAccess(
+      input.documentId,
+      input.actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "View-only collaborators cannot modify comments.",
+        403
+      );
+    }
+
+    const { data: existingData, error: findErr } = await this.supabase
+      .from("document_comments")
+      .select(
+        "id, document_id, author_id, body, quoted_text, resolved, created_at, updated_at"
+      )
+      .eq("id", input.commentId)
+      .eq("document_id", input.documentId)
+      .maybeSingle();
+
+    if (findErr) {
+      if (findErr.code === "22P02") {
+        throw new StoreError("Comment not found.", 404);
+      }
+      throw new StoreError(`Failed to load comment: ${findErr.message}`, 500);
+    }
+    if (!existingData) {
+      throw new StoreError("Comment not found.", 404);
+    }
+
+    const existing = existingData as DbCommentRow;
+    if (input.resolved === undefined && input.body === undefined) {
+      throw new StoreError("Provide a resolved state or comment body update.", 400);
+    }
+
+    const patch: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (input.body !== undefined) {
+      if (existing.author_id !== input.actorUserId) {
+        throw new StoreError("Only the comment author can edit its text.", 403);
+      }
+      const bodyCheck = validateCommentBody(input.body);
+      if (!bodyCheck.ok) {
+        throw new StoreError(bodyCheck.error, 400);
+      }
+      patch.body = bodyCheck.value;
+    }
+
+    if (input.resolved !== undefined) {
+      if (typeof input.resolved !== "boolean") {
+        throw new StoreError("resolved must be a boolean.", 400);
+      }
+      patch.resolved = input.resolved;
+    }
+
+    const { data: updatedData, error: updateErr } = await this.supabase
+      .from("document_comments")
+      .update(patch)
+      .eq("id", existing.id)
+      .select(
+        "id, document_id, author_id, body, quoted_text, resolved, created_at, updated_at"
+      )
+      .single();
+
+    if (updateErr || !updatedData) {
+      throw new StoreError(
+        `Failed to update comment: ${updateErr?.message ?? "Unknown error"}`,
+        500
+      );
+    }
+
+    return this.mapCommentRow(updatedData as DbCommentRow, usersMap);
+  }
+
+  async deleteComment(input: DeleteCommentInput): Promise<void> {
+    const { role } = await this.fetchDocAndAccess(
+      input.documentId,
+      input.actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    const { data: existingData, error: findErr } = await this.supabase
+      .from("document_comments")
+      .select("id, author_id")
+      .eq("id", input.commentId)
+      .eq("document_id", input.documentId)
+      .maybeSingle();
+
+    if (findErr) {
+      if (findErr.code === "22P02") {
+        throw new StoreError("Comment not found.", 404);
+      }
+      throw new StoreError(`Failed to load comment: ${findErr.message}`, 500);
+    }
+    if (!existingData) {
+      throw new StoreError("Comment not found.", 404);
+    }
+
+    const existing = existingData as { id: string; author_id: string };
+    if (existing.author_id !== input.actorUserId && role !== "owner") {
+      throw new StoreError(
+        "Only the comment author or document owner can delete this comment.",
+        403
+      );
+    }
+
+    const { error: delErr } = await this.supabase
+      .from("document_comments")
+      .delete()
+      .eq("id", existing.id);
+
+    if (delErr) {
+      throw new StoreError(`Failed to delete comment: ${delErr.message}`, 500);
+    }
+  }
+
+  async listVersions(
+    documentId: string,
+    actorUserId: string
+  ): Promise<DocumentVersionDetail[]> {
+    const { docRow, role, usersMap } = await this.fetchDocAndAccess(
+      documentId,
+      actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    const { data, error } = await this.supabase
+      .from("document_versions")
+      .select(
+        "id, document_id, author_id, title, content, snippet, word_count, reason, created_at"
+      )
+      .eq("document_id", docRow.id)
+      .order("created_at", { ascending: false })
+      .limit(MAX_VERSIONS_PER_DOC);
+
+    if (error) {
+      throw new StoreError(`Failed to load version history: ${error.message}`, 500);
+    }
+
+    let rows = (data ?? []) as DbVersionRow[];
+    if (rows.length === 0) {
+      const initial = await this.recordVersionRow({
+        docRow,
+        authorId: docRow.owner_id,
+        reason: docRow.source_file_name ? "Imported from file" : "Initial version",
+        coalesceAutosave: false,
+        timestampIso: docRow.updated_at,
+      });
+      rows = [initial];
+    }
+
+    return rows.map((r) => this.mapVersionRow(r, usersMap));
+  }
+
+  async createVersionCheckpoint(
+    input: CreateVersionCheckpointInput
+  ): Promise<DocumentVersionDetail> {
+    const { docRow, role, usersMap } = await this.fetchDocAndAccess(
+      input.documentId,
+      input.actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "View-only collaborators cannot create version checkpoints.",
+        403
+      );
+    }
+
+    const reasonCheck = validateCheckpointReason(input.reason ?? "Manual checkpoint");
+    if (!reasonCheck.ok) {
+      throw new StoreError(reasonCheck.error, 400);
+    }
+
+    const created = await this.recordVersionRow({
+      docRow,
+      authorId: input.actorUserId,
+      reason: reasonCheck.value,
+      coalesceAutosave: false,
+    });
+    return this.mapVersionRow(created, usersMap);
+  }
+
+  async restoreDocumentVersion(input: RestoreVersionInput): Promise<{
+    document: DocumentDetail;
+    versions: DocumentVersionDetail[];
+  }> {
+    const { docRow, shareRows, role, usersMap } = await this.fetchDocAndAccess(
+      input.documentId,
+      input.actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "View-only collaborators cannot restore previous versions.",
+        403
+      );
+    }
+
+    const { data: targetData, error: targetErr } = await this.supabase
+      .from("document_versions")
+      .select(
+        "id, document_id, author_id, title, content, snippet, word_count, reason, created_at"
+      )
+      .eq("id", input.versionId)
+      .eq("document_id", docRow.id)
+      .maybeSingle();
+
+    if (targetErr) {
+      if (targetErr.code === "22P02") {
+        throw new StoreError("Version checkpoint not found.", 404);
+      }
+      throw new StoreError(
+        `Failed to fetch version checkpoint: ${targetErr.message}`,
+        500
+      );
+    }
+    if (!targetData) {
+      throw new StoreError("Version checkpoint not found.", 404);
+    }
+
+    const target = targetData as DbVersionRow;
+    const targetContentCheck = validateTipTapContent(target.content);
+    const restoredContent = targetContentCheck.ok
+      ? targetContentCheck.value
+      : createEmptyTipTapDoc();
+
+    const currentContentCheck = validateTipTapContent(docRow.content);
+    const currentContent = currentContentCheck.ok
+      ? currentContentCheck.value
+      : createEmptyTipTapDoc();
+
+    // Save safety snapshot of pre-restore state if it differs from latest
+    await this.recordVersionRow({
+      docRow: { ...docRow, content: currentContent },
+      authorId: input.actorUserId,
+      reason: "Before restore",
+      coalesceAutosave: true,
+    });
+
+    const restoredAt = new Date(Date.now() + 1).toISOString();
+    const { data: updatedDocData, error: updateErr } = await this.supabase
+      .from("documents")
+      .update({
+        title: target.title,
+        content: restoredContent,
+        updated_at: restoredAt,
+      })
+      .eq("id", docRow.id)
+      .select(
+        "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
+      )
+      .single();
+
+    if (updateErr || !updatedDocData) {
+      throw new StoreError(
+        `Failed to restore document version: ${updateErr?.message ?? "Unknown error"}`,
+        500
+      );
+    }
+
+    const updatedDoc = updatedDocData as DbDocumentRow;
+    await this.recordVersionRow({
+      docRow: updatedDoc,
+      authorId: input.actorUserId,
+      reason: "Restored version",
+      coalesceAutosave: false,
+      timestampIso: restoredAt,
+    });
+
+    const versions = await this.listVersions(docRow.id, input.actorUserId);
+    return {
+      document: this.assembleDetail(
+        updatedDoc,
+        input.actorUserId,
+        shareRows,
+        usersMap
+      ),
+      versions,
+    };
+  }
+
+  private assembleCollaboratorPresence(
+    rows: DbPresenceRow[],
+    docRow: DbDocumentRow,
+    grants: ShareGrant[],
+    usersMap: Map<string, PublicUser>
+  ): DocumentCollaboratorPresence[] {
+    const grouped = new Map<
+      string,
+      { status: PresenceStatus; lastSeenAt: string; tabCount: number }
+    >();
+
+    for (const row of rows) {
+      const prev = grouped.get(row.user_id);
+      if (!prev) {
+        grouped.set(row.user_id, {
+          status: row.status,
+          lastSeenAt: row.last_seen_at,
+          tabCount: 1,
+        });
+      } else {
+        prev.tabCount += 1;
+        if (row.status === "editing") {
+          prev.status = "editing";
+        }
+        if (
+          new Date(row.last_seen_at).getTime() > new Date(prev.lastSeenAt).getTime()
+        ) {
+          prev.lastSeenAt = row.last_seen_at;
+        }
+      }
+    }
+
+    const result: DocumentCollaboratorPresence[] = [];
+    for (const [userId, agg] of grouped.entries()) {
+      const user = usersMap.get(userId);
+      if (!user) continue;
+      const role = resolveDocumentAccess(userId, docRow.owner_id, grants);
+      if (!canReadDocument(role) || role === "none") continue;
+      const clampedStatus: PresenceStatus = canEditDocument(role)
+        ? agg.status
+        : "viewing";
+      result.push({
+        user,
+        status: clampedStatus,
+        accessRole: role,
+        lastSeenAt: agg.lastSeenAt,
+        tabCount: agg.tabCount,
+      });
+    }
+
+    return result.sort((a, b) => {
+      if (a.status !== b.status) {
+        return a.status === "editing" ? -1 : 1;
+      }
+      return a.user.name.localeCompare(b.user.name);
+    });
+  }
+
+  async listPresence(
+    documentId: string,
+    actorUserId: string
+  ): Promise<DocumentCollaboratorPresence[]> {
+    const { docRow, grants, role, usersMap } = await this.fetchDocAndAccess(
+      documentId,
+      actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    const cutoffIso = new Date(Date.now() - PRESENCE_TTL_MS).toISOString();
+    await this.supabase
+      .from("document_presence")
+      .delete()
+      .eq("document_id", docRow.id)
+      .lt("last_seen_at", cutoffIso);
+
+    const { data, error } = await this.supabase
+      .from("document_presence")
+      .select("document_id, user_id, tab_id, status, last_seen_at")
+      .eq("document_id", docRow.id)
+      .gte("last_seen_at", cutoffIso);
+
+    if (error) {
+      throw new StoreError(`Failed to load presence: ${error.message}`, 500);
+    }
+
+    return this.assembleCollaboratorPresence(
+      (data ?? []) as DbPresenceRow[],
+      docRow,
+      grants,
+      usersMap
+    );
+  }
+
+  async upsertPresence(
+    input: UpsertPresenceInput
+  ): Promise<DocumentCollaboratorPresence[]> {
+    const { docRow, grants, role, usersMap } = await this.fetchDocAndAccess(
+      input.documentId,
+      input.actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    const validated = validatePresenceInput({
+      tabId: input.tabId,
+      status: input.status,
+    });
+    if (!validated.ok) {
+      throw new StoreError(validated.error, 400);
+    }
+
+    const effectiveStatus: PresenceStatus = canEditDocument(role)
+      ? validated.value.status
+      : "viewing";
+    const nowIso = new Date().toISOString();
+    const cutoffIso = new Date(Date.now() - PRESENCE_TTL_MS).toISOString();
+
+    const { error: upsertErr } = await this.supabase
+      .from("document_presence")
+      .upsert(
+        {
+          document_id: docRow.id,
+          user_id: input.actorUserId,
+          tab_id: validated.value.tabId,
+          status: effectiveStatus,
+          last_seen_at: nowIso,
+        },
+        { onConflict: "document_id,user_id,tab_id" }
+      );
+
+    if (upsertErr) {
+      throw new StoreError(`Failed to update presence: ${upsertErr.message}`, 500);
+    }
+
+    await this.supabase
+      .from("document_presence")
+      .delete()
+      .eq("document_id", docRow.id)
+      .lt("last_seen_at", cutoffIso);
+
+    const { data, error } = await this.supabase
+      .from("document_presence")
+      .select("document_id, user_id, tab_id, status, last_seen_at")
+      .eq("document_id", docRow.id)
+      .gte("last_seen_at", cutoffIso);
+
+    if (error) {
+      throw new StoreError(`Failed to load presence: ${error.message}`, 500);
+    }
+
+    return this.assembleCollaboratorPresence(
+      (data ?? []) as DbPresenceRow[],
+      docRow,
+      grants,
+      usersMap
+    );
+  }
+
+  async removePresence(input: RemovePresenceInput): Promise<void> {
+    const tabTrimmed = input.tabId?.trim();
+    if (!tabTrimmed) return;
+    await this.supabase
+      .from("document_presence")
+      .delete()
+      .eq("document_id", input.documentId)
+      .eq("user_id", input.actorUserId)
+      .eq("tab_id", tabTrimmed);
   }
 
   async uploadRawFile(params: {

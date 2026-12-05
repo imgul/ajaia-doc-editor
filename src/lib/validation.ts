@@ -1,6 +1,9 @@
-import type { SharePermission, TipTapDoc } from "./types";
+import type { PresenceStatus, SharePermission, TipTapDoc } from "./types";
 
 export const MAX_TITLE_LENGTH = 200;
+export const MAX_COMMENT_LENGTH = 2000;
+export const MAX_QUOTE_LENGTH = 280;
+export const MAX_CHECKPOINT_REASON_LENGTH = 120;
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB
 export const ALLOWED_UPLOAD_EXTENSIONS = [".txt", ".md"] as const;
 
@@ -117,4 +120,79 @@ export function sanitizeStorageSegment(fileName: string): string {
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
     .replace(/-+/g, "-")
     .slice(0, 100);
+}
+
+export function validateCommentBody(raw: unknown): ValidationResult<string> {
+  if (typeof raw !== "string") {
+    return { ok: false, error: "Comment body must be a string." };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Comment cannot be empty." };
+  }
+  if (trimmed.length > MAX_COMMENT_LENGTH) {
+    return {
+      ok: false,
+      error: `Comment must be ${MAX_COMMENT_LENGTH} characters or fewer.`,
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+export function validateCommentQuote(raw: unknown): ValidationResult<string | null> {
+  if (raw === undefined || raw === null || raw === "") {
+    return { ok: true, value: null };
+  }
+  if (typeof raw !== "string") {
+    return { ok: false, error: "Quoted text must be a string or null." };
+  }
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return { ok: true, value: null };
+  }
+  return { ok: true, value: normalized.slice(0, MAX_QUOTE_LENGTH) };
+}
+
+export function validateCheckpointReason(raw: unknown): ValidationResult<string> {
+  if (raw === undefined || raw === null || raw === "") {
+    return { ok: true, value: "Saved checkpoint" };
+  }
+  if (typeof raw !== "string") {
+    return { ok: false, error: "Checkpoint reason must be a string." };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: true, value: "Saved checkpoint" };
+  }
+  if (trimmed.length > MAX_CHECKPOINT_REASON_LENGTH) {
+    return {
+      ok: false,
+      error: `Checkpoint reason must be ${MAX_CHECKPOINT_REASON_LENGTH} characters or fewer.`,
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+export function validatePresenceInput(raw: unknown): ValidationResult<{
+  tabId: string;
+  status: PresenceStatus;
+}> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "Presence payload must be an object." };
+  }
+  const obj = raw as Record<string, unknown>;
+  if (typeof obj.tabId !== "string" || !obj.tabId.trim() || obj.tabId.trim().length > 80) {
+    return { ok: false, error: "tabId must be a non-empty string up to 80 characters." };
+  }
+  const rawStatus = obj.status ?? "viewing";
+  if (rawStatus !== "viewing" && rawStatus !== "editing") {
+    return { ok: false, error: 'Presence status must be "viewing" or "editing".' };
+  }
+  return {
+    ok: true,
+    value: {
+      tabId: obj.tabId.trim(),
+      status: rawStatus,
+    },
+  };
 }

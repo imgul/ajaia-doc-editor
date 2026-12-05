@@ -32,6 +32,7 @@ interface RichTextEditorProps {
   initialContent: TipTapDoc;
   editable: boolean;
   onChange: (nextContent: TipTapDoc) => void;
+  onSelectionQuoteChange?: (selectedText: string | null) => void;
   spacious?: boolean;
 }
 
@@ -261,6 +262,7 @@ export function RichTextEditor({
   initialContent,
   editable,
   onChange,
+  onSelectionQuoteChange,
   spacious = false,
 }: RichTextEditorProps) {
   const [stats, setStats] = useState(() => countWordsAndChars(initialContent));
@@ -281,6 +283,18 @@ export function RichTextEditor({
         }),
       ],
       content: initialContent,
+      onSelectionUpdate: ({ editor: activeEditor }) => {
+        if (!onSelectionQuoteChange) return;
+        const { from, to } = activeEditor.state.selection;
+        if (from === to) return;
+        const text = activeEditor.state.doc
+          .textBetween(from, to, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (text.length >= 2) {
+          onSelectionQuoteChange(text.slice(0, 280));
+        }
+      },
       onUpdate: ({ editor: activeEditor }) => {
         const nextJson = activeEditor.getJSON() as TipTapDoc;
         setStats(countWordsAndChars(nextJson));
