@@ -12,9 +12,11 @@ import React, {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Download,
   Eye,
   FileText,
   FolderOpen,
+  Loader2,
   PenLine,
   Plus,
   Search,
@@ -31,6 +33,7 @@ import type {
 } from "@/lib/types";
 import { AccountSwitcherBar } from "./AccountSwitcherBar";
 import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
+import { triggerAuthenticatedExportDownload } from "./ExportMenu";
 import { LoginView } from "./LoginView";
 import { UploadModal } from "./UploadModal";
 import { UserAvatar } from "./UserAvatar";
@@ -58,12 +61,18 @@ function formatUpdatedDate(iso: string): string {
 const DocumentCard = memo(function DocumentCard({
   doc,
   onRequestDelete,
+  onDownloadPdf,
+  downloadingPdfId,
   deletingId,
 }: {
   doc: DocumentSummary;
   onRequestDelete: (doc: DocumentSummary) => void;
+  onDownloadPdf: (doc: DocumentSummary) => void;
+  downloadingPdfId: string | null;
   deletingId: string | null;
 }) {
+  const isDownloadingPdf = downloadingPdfId === doc.id;
+
   return (
     <article
       data-testid={`doc-card-${doc.id}`}
@@ -101,26 +110,56 @@ const DocumentCard = memo(function DocumentCard({
             </span>
           )}
 
-          {doc.isOwner ? (
+          <div className="-mr-1 flex items-center gap-0.5">
             <button
               type="button"
-              disabled={deletingId === doc.id}
+              disabled={isDownloadingPdf}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                onRequestDelete(doc);
+                onDownloadPdf(doc);
               }}
-              title={`Delete ${doc.title}`}
-              aria-label={`Delete ${doc.title}`}
-              className="pressable -mr-1 rounded-md p-1.5 text-zinc-400 opacity-80 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+              title={`Download ${doc.title} as PDF`}
+              aria-label={`Download ${doc.title} as PDF`}
+              data-testid={`download-pdf-${doc.id}`}
+              className="pressable rounded-md p-1.5 text-zinc-400 opacity-80 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none disabled:opacity-50"
             >
-              <Trash2
-                className="h-3.5 w-3.5"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
+              {isDownloadingPdf ? (
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              ) : (
+                <Download
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              )}
             </button>
-          ) : null}
+
+            {doc.isOwner ? (
+              <button
+                type="button"
+                disabled={deletingId === doc.id}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onRequestDelete(doc);
+                }}
+                title={`Delete ${doc.title}`}
+                aria-label={`Delete ${doc.title}`}
+                className="pressable rounded-md p-1.5 text-zinc-400 opacity-80 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+              >
+                <Trash2
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <Link
@@ -198,8 +237,25 @@ export function DashboardClient({
   const [pendingDeleteDoc, setPendingDeleteDoc] =
     useState<DocumentSummary | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [downloadingPdfId, setDownloadingPdfId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const handleDownloadCardPdf = useCallback(async (doc: DocumentSummary) => {
+    setActionError(null);
+    setDownloadingPdfId(doc.id);
+    try {
+      await triggerAuthenticatedExportDownload(doc.id, "pdf", doc.title);
+    } catch (err) {
+      setActionError(
+        err instanceof Error
+          ? err.message
+          : "Failed to download PDF. Check your connection and retry."
+      );
+    } finally {
+      setDownloadingPdfId(null);
+    }
+  }, []);
 
   // Cmd/Ctrl+K or "/" focuses the document search input
   useEffect(() => {
@@ -565,6 +621,8 @@ export function DashboardClient({
                         key={doc.id}
                         doc={doc}
                         onRequestDelete={setPendingDeleteDoc}
+                        onDownloadPdf={handleDownloadCardPdf}
+                        downloadingPdfId={downloadingPdfId}
                         deletingId={deletingId}
                       />
                     ))}
@@ -585,6 +643,8 @@ export function DashboardClient({
                         key={doc.id}
                         doc={doc}
                         onRequestDelete={setPendingDeleteDoc}
+                        onDownloadPdf={handleDownloadCardPdf}
+                        downloadingPdfId={downloadingPdfId}
                         deletingId={deletingId}
                       />
                     ))}
@@ -599,6 +659,8 @@ export function DashboardClient({
                   key={doc.id}
                   doc={doc}
                   onRequestDelete={setPendingDeleteDoc}
+                  onDownloadPdf={handleDownloadCardPdf}
+                  downloadingPdfId={downloadingPdfId}
                   deletingId={deletingId}
                 />
               ))}

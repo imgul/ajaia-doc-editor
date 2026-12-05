@@ -35,6 +35,7 @@ import {
   CommentsComingSoonPanel,
   TableOfContentsPanel,
 } from "./EditorSidePanels";
+import { ExportMenu } from "./ExportMenu";
 import { LoginView } from "./LoginView";
 import { RichTextEditor } from "./RichTextEditor";
 import { ShareModal } from "./ShareModal";
@@ -624,6 +625,24 @@ export function DocumentEditorClient({
                 <span className="hidden sm:inline">Save</span>
               </button>
             ) : null}
+
+            {/* Export / Download Dropdown (PDF, DOCX, Markdown, TXT, HTML) */}
+            <ExportMenu
+              documentId={doc.id}
+              documentTitle={titleInput.trim() || doc.title}
+              onBeforeExport={async () => {
+                if (canEdit && saveStatus === "dirty") {
+                  if (pendingSaveTimerRef.current) {
+                    clearTimeout(pendingSaveTimerRef.current);
+                  }
+                  await persistChanges(
+                    latestDraftRef.current.title,
+                    latestDraftRef.current.content
+                  );
+                }
+              }}
+              onExportError={(msg) => setSaveError(msg)}
+            />
 
             {/* Share Button */}
             <button

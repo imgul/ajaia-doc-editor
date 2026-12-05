@@ -242,3 +242,21 @@ a {
   pointer-events: none;
   height: 0;
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  header,
+  aside,
+  [role="toolbar"],
+  [role="dialog"] {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}
