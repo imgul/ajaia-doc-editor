@@ -10,60 +10,149 @@ import {
 } from "../access";
 import { toPublicUser } from "../auth";
 import {
+  countWordsAndChars,
   createEmptyTipTapDoc,
   extractPlainTextSnippet,
 } from "../markdown-to-tiptap";
 import {
+  SEEDED_COMMENTS,
   SEEDED_DOCUMENTS,
   SEEDED_SHARES,
   SEEDED_USERS,
+  SEEDED_VERSIONS,
+  type SeedCommentRecord,
   type SeedDocumentRecord,
   type SeedShareRecord,
+  type SeedVersionRecord,
 } from "../seed-data";
 import type {
+  DocumentCollaboratorPresence,
+  DocumentCommentView,
   DocumentDetail,
   DocumentShareView,
   DocumentSummary,
+  DocumentVersionDetail,
+  PresenceStatus,
   PublicUser,
   TipTapDoc,
   UserRecord,
 } from "../types";
 import {
   sanitizeStorageSegment,
+  validateCheckpointReason,
+  validateCommentBody,
+  validateCommentQuote,
   validateDocumentTitle,
+  validatePresenceInput,
   validateSharePermission,
   validateTipTapContent,
 } from "../validation";
 import {
+  type CreateCommentInput,
   type CreateDocumentInput,
+  type CreateVersionCheckpointInput,
+  type DeleteCommentInput,
   type DocumentStore,
+  type RemovePresenceInput,
+  type RestoreVersionInput,
   type RevokeShareInput,
   type ShareDocumentInput,
   StoreError,
+  type UpdateCommentInput,
   type UpdateDocumentInput,
+  type UpsertPresenceInput,
 } from "./types";
+
+export const PRESENCE_TTL_MS = 35_000;
+export const AUTOSAVE_COALESCE_MS = 180_000;
+const MAX_VERSIONS_PER_DOC = 50;
+
+interface PresenceEntry {
+  documentId: string;
+  userId: string;
+  tabId: string;
+  status: PresenceStatus;
+  lastSeenAt: string;
+}
 
 interface PersistedState {
   users: UserRecord[];
   documents: SeedDocumentRecord[];
   shares: SeedShareRecord[];
+  comments: SeedCommentRecord[];
+  versions: SeedVersionRecord[];
+  presence: PresenceEntry[];
 }
 
-function cloneSeedState(): PersistedState {
+function normalizePersistedState(raw?: Partial<PersistedState>): PersistedState {
+  if (!raw) {
+    return {
+      users: structuredClone(SEEDED_USERS),
+      documents: structuredClone(SEEDED_DOCUMENTS),
+      shares: structuredClone(SEEDED_SHARES),
+      comments: structuredClone(SEEDED_COMMENTS),
+      versions: structuredClone(SEEDED_VERSIONS),
+      presence: [],
+    };
+  }
+
+  const documents = raw.documents ?? structuredClone(SEEDED_DOCUMENTS);
+  const docIdSet = new Set(documents.map((d) => d.id));
+
+  let versions = raw.versions
+    ? structuredClone(raw.versions)
+    : structuredClone(SEEDED_VERSIONS).filter((v) => docIdSet.has(v.documentId));
+
+  // Ensure every existing document has at least one initial version entry
+  for (const doc of documents) {
+    if (!versions.some((v) => v.documentId === doc.id)) {
+      versions.push({
+        id: crypto.randomUUID(),
+        documentId: doc.id,
+        authorId: doc.ownerId,
+        title: doc.title,
+        content: structuredClone(doc.content),
+        snippet: extractPlainTextSnippet(doc.content),
+        wordCount: countWordsAndChars(doc.content).words,
+        reason: doc.sourceFileName ? "Imported from file" : "Initial version",
+        createdAt: doc.createdAt,
+      });
+    }
+  }
+
+  const comments = raw.comments
+    ? structuredClone(raw.comments)
+    : structuredClone(SEEDED_COMMENTS).filter((c) => docIdSet.has(c.documentId));
+
   return {
-    users: structuredClone(SEEDED_USERS),
-    documents: structuredClone(SEEDED_DOCUMENTS),
-    shares: structuredClone(SEEDED_SHARES),
+    users: raw.users ?? structuredClone(SEEDED_USERS),
+    documents,
+    shares: raw.shares ?? structuredClone(SEEDED_SHARES),
+    comments,
+    versions,
+    presence: raw.presence ?? [],
   };
+}
+
+function sameDocSnapshot(
+  aTitle: string,
+  aContent: TipTapDoc,
+  bTitle: string,
+  bContent: TipTapDoc
+): boolean {
+  return aTitle === bTitle && JSON.stringify(aContent) === JSON.stringify(bContent);
 }
 
 export class InMemoryDocumentStore implements DocumentStore {
   public readonly backendName: "memory" | "local-file";
   protected state: PersistedState;
 
-  constructor(initialState?: PersistedState, backendName: "memory" | "local-file" = "memory") {
+  constructor(
+    initialState?: Partial<PersistedState>,
+    backendName: "memory" | "local-file" = "memory"
+  ) {
     this.backendName = backendName;
-    this.state = initialState ?? cloneSeedState();
+    this.state = normalizePersistedState(initialState);
   }
 
   protected persist(): void {
@@ -85,6 +174,16 @@ export class InMemoryDocumentStore implements DocumentStore {
     return found ? structuredClone(found) : null;
   }
 
+  private getDocAndRole(documentId: string, actorUserId: string) {
+    const doc = this.state.documents.find((d) => d.id === documentId);
+    if (!doc) {
+      throw new StoreError("Document not found.", 404);
+    }
+    const docShares = this.state.shares.filter((s) => s.documentId === doc.id);
+    const role = resolveDocumentAccess(actorUserId, doc.ownerId, docShares);
+    return { doc, docShares, role };
+  }
+
   private buildSharesForDoc(documentId: string): DocumentShareView[] {
     return this.state.shares
       .filter((s) => s.documentId === documentId)
@@ -101,6 +200,131 @@ export class InMemoryDocumentStore implements DocumentStore {
       })
       .filter((item): item is DocumentShareView => item !== null)
       .sort((a, b) => a.user.name.localeCompare(b.user.name));
+  }
+
+  private toCommentView(record: SeedCommentRecord): DocumentCommentView {
+    const author = this.state.users.find((u) => u.id === record.authorId);
+    if (!author) {
+      throw new StoreError("Comment author record is missing.", 500);
+    }
+    return {
+      id: record.id,
+      documentId: record.documentId,
+      body: record.body,
+      quotedText: record.quotedText,
+      resolved: record.resolved,
+      createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
+      author: toPublicUser(author),
+    };
+  }
+
+  private toVersionDetail(record: SeedVersionRecord): DocumentVersionDetail {
+    const author = this.state.users.find((u) => u.id === record.authorId);
+    if (!author) {
+      throw new StoreError("Version author record is missing.", 500);
+    }
+    return {
+      id: record.id,
+      documentId: record.documentId,
+      title: record.title,
+      snippet: record.snippet,
+      wordCount: record.wordCount,
+      reason: record.reason,
+      createdAt: record.createdAt,
+      author: toPublicUser(author),
+      content: structuredClone(record.content),
+    };
+  }
+
+  private getSortedDocVersions(documentId: string): SeedVersionRecord[] {
+    return this.state.versions
+      .filter((v) => v.documentId === documentId)
+      .sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      );
+  }
+
+  private recordVersionInternal(params: {
+    doc: SeedDocumentRecord;
+    authorId: string;
+    reason: string;
+    coalesceAutosave: boolean;
+    timestampIso?: string;
+  }): SeedVersionRecord {
+    const nowIso = params.timestampIso ?? new Date().toISOString();
+    const sorted = this.getSortedDocVersions(params.doc.id);
+    const latest = sorted[0];
+    const monotonicIso =
+      latest &&
+      new Date(nowIso).getTime() <= new Date(latest.createdAt).getTime()
+        ? new Date(new Date(latest.createdAt).getTime() + 1).toISOString()
+        : nowIso;
+    const snippet = extractPlainTextSnippet(params.doc.content);
+    const wordCount = countWordsAndChars(params.doc.content).words;
+
+    if (latest) {
+      const identical = sameDocSnapshot(
+        latest.title,
+        latest.content,
+        params.doc.title,
+        params.doc.content
+      );
+
+      if (identical && params.coalesceAutosave) {
+        return latest;
+      }
+
+      if (
+        identical &&
+        latest.reason === params.reason &&
+        latest.authorId === params.authorId &&
+        Math.abs(new Date(nowIso).getTime() - new Date(latest.createdAt).getTime()) < 5_000
+      ) {
+        return latest;
+      }
+
+      if (
+        params.coalesceAutosave &&
+        latest.reason === "Autosave checkpoint" &&
+        params.reason === "Autosave checkpoint" &&
+        latest.authorId === params.authorId &&
+        new Date(monotonicIso).getTime() - new Date(latest.createdAt).getTime() <
+          AUTOSAVE_COALESCE_MS
+      ) {
+        latest.title = params.doc.title;
+        latest.content = structuredClone(params.doc.content);
+        latest.snippet = snippet;
+        latest.wordCount = wordCount;
+        latest.createdAt = monotonicIso;
+        return latest;
+      }
+    }
+
+    const created: SeedVersionRecord = {
+      id: crypto.randomUUID(),
+      documentId: params.doc.id,
+      authorId: params.authorId,
+      title: params.doc.title,
+      content: structuredClone(params.doc.content),
+      snippet,
+      wordCount,
+      reason: params.reason,
+      createdAt: monotonicIso,
+    };
+
+    this.state.versions.push(created);
+
+    // Cap per-document versions to MAX_VERSIONS_PER_DOC (keep newest)
+    const afterSorted = this.getSortedDocVersions(params.doc.id);
+    if (afterSorted.length > MAX_VERSIONS_PER_DOC) {
+      const dropIds = new Set(
+        afterSorted.slice(MAX_VERSIONS_PER_DOC).map((v) => v.id)
+      );
+      this.state.versions = this.state.versions.filter((v) => !dropIds.has(v.id));
+    }
+
+    return created;
   }
 
   private toDocumentDetail(doc: SeedDocumentRecord, viewerUserId: string): DocumentDetail {
@@ -191,18 +415,19 @@ export class InMemoryDocumentStore implements DocumentStore {
     };
 
     this.state.documents.unshift(record);
+    this.recordVersionInternal({
+      doc: record,
+      authorId: owner.id,
+      reason: input.sourceFileName ? "Imported from file" : "Initial version",
+      coalesceAutosave: false,
+      timestampIso: now,
+    });
     this.persist();
     return this.toDocumentDetail(record, owner.id);
   }
 
   async updateDocument(input: UpdateDocumentInput): Promise<DocumentDetail> {
-    const doc = this.state.documents.find((d) => d.id === input.documentId);
-    if (!doc) {
-      throw new StoreError("Document not found.", 404);
-    }
-
-    const docShares = this.state.shares.filter((s) => s.documentId === doc.id);
-    const role = resolveDocumentAccess(input.actorUserId, doc.ownerId, docShares);
+    const { doc, role } = this.getDocAndRole(input.documentId, input.actorUserId);
     if (!canReadDocument(role)) {
       throw new StoreError("You do not have permission to access this document.", 403);
     }
@@ -233,7 +458,23 @@ export class InMemoryDocumentStore implements DocumentStore {
       doc.content = structuredClone(contentCheck.value);
     }
 
-    doc.updatedAt = new Date().toISOString();
+    const now = new Date().toISOString();
+    doc.updatedAt = now;
+
+    const explicitReason = input.checkpointReason?.trim();
+    const reasonCheck = validateCheckpointReason(
+      explicitReason || "Autosave checkpoint"
+    );
+    const reason = reasonCheck.ok ? reasonCheck.value : "Autosave checkpoint";
+
+    this.recordVersionInternal({
+      doc,
+      authorId: input.actorUserId,
+      reason,
+      coalesceAutosave: !explicitReason || reason === "Autosave checkpoint",
+      timestampIso: now,
+    });
+
     this.persist();
     return this.toDocumentDetail(doc, input.actorUserId);
   }
@@ -253,17 +494,14 @@ export class InMemoryDocumentStore implements DocumentStore {
 
     this.state.documents.splice(idx, 1);
     this.state.shares = this.state.shares.filter((s) => s.documentId !== documentId);
+    this.state.comments = this.state.comments.filter((c) => c.documentId !== documentId);
+    this.state.versions = this.state.versions.filter((v) => v.documentId !== documentId);
+    this.state.presence = this.state.presence.filter((p) => p.documentId !== documentId);
     this.persist();
   }
 
   async shareDocument(input: ShareDocumentInput): Promise<DocumentShareView> {
-    const doc = this.state.documents.find((d) => d.id === input.documentId);
-    if (!doc) {
-      throw new StoreError("Document not found.", 404);
-    }
-
-    const docShares = this.state.shares.filter((s) => s.documentId === doc.id);
-    const role = resolveDocumentAccess(input.actorUserId, doc.ownerId, docShares);
+    const { doc, role } = this.getDocAndRole(input.documentId, input.actorUserId);
     if (!canManageSharing(role)) {
       throw new StoreError("Only the document owner can manage sharing.", 403);
     }
@@ -328,13 +566,7 @@ export class InMemoryDocumentStore implements DocumentStore {
   }
 
   async revokeShare(input: RevokeShareInput): Promise<void> {
-    const doc = this.state.documents.find((d) => d.id === input.documentId);
-    if (!doc) {
-      throw new StoreError("Document not found.", 404);
-    }
-
-    const docShares = this.state.shares.filter((s) => s.documentId === doc.id);
-    const role = resolveDocumentAccess(input.actorUserId, doc.ownerId, docShares);
+    const { doc, role } = this.getDocAndRole(input.documentId, input.actorUserId);
     if (!canManageSharing(role)) {
       throw new StoreError("Only the document owner can revoke access.", 403);
     }
@@ -346,7 +578,391 @@ export class InMemoryDocumentStore implements DocumentStore {
     if (this.state.shares.length === beforeCount) {
       throw new StoreError("Share record not found.", 404);
     }
+    this.state.presence = this.state.presence.filter(
+      (p) => !(p.documentId === doc.id && p.userId === input.targetUserId)
+    );
     this.persist();
+  }
+
+  async listComments(
+    documentId: string,
+    actorUserId: string
+  ): Promise<DocumentCommentView[]> {
+    const { role } = this.getDocAndRole(documentId, actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    return this.state.comments
+      .filter((c) => c.documentId === documentId)
+      .sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      )
+      .map((c) => this.toCommentView(c));
+  }
+
+  async createComment(input: CreateCommentInput): Promise<DocumentCommentView> {
+    const { doc, role } = this.getDocAndRole(input.documentId, input.actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "View-only collaborators cannot post new comments.",
+        403
+      );
+    }
+
+    const bodyCheck = validateCommentBody(input.body);
+    if (!bodyCheck.ok) {
+      throw new StoreError(bodyCheck.error, 400);
+    }
+    const quoteCheck = validateCommentQuote(input.quotedText);
+    if (!quoteCheck.ok) {
+      throw new StoreError(quoteCheck.error, 400);
+    }
+
+    const now = new Date().toISOString();
+    const record: SeedCommentRecord = {
+      id: crypto.randomUUID(),
+      documentId: doc.id,
+      authorId: input.actorUserId,
+      body: bodyCheck.value,
+      quotedText: quoteCheck.value,
+      resolved: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.state.comments.push(record);
+    this.persist();
+    return this.toCommentView(record);
+  }
+
+  async updateComment(input: UpdateCommentInput): Promise<DocumentCommentView> {
+    const { role } = this.getDocAndRole(input.documentId, input.actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "View-only collaborators cannot modify comments.",
+        403
+      );
+    }
+
+    const comment = this.state.comments.find(
+      (c) => c.id === input.commentId && c.documentId === input.documentId
+    );
+    if (!comment) {
+      throw new StoreError("Comment not found.", 404);
+    }
+
+    if (input.resolved === undefined && input.body === undefined) {
+      throw new StoreError("Provide a resolved state or comment body update.", 400);
+    }
+
+    if (input.body !== undefined) {
+      if (comment.authorId !== input.actorUserId) {
+        throw new StoreError("Only the comment author can edit its text.", 403);
+      }
+      const bodyCheck = validateCommentBody(input.body);
+      if (!bodyCheck.ok) {
+        throw new StoreError(bodyCheck.error, 400);
+      }
+      comment.body = bodyCheck.value;
+    }
+
+    if (input.resolved !== undefined) {
+      if (typeof input.resolved !== "boolean") {
+        throw new StoreError("resolved must be a boolean.", 400);
+      }
+      comment.resolved = input.resolved;
+    }
+
+    comment.updatedAt = new Date().toISOString();
+    this.persist();
+    return this.toCommentView(comment);
+  }
+
+  async deleteComment(input: DeleteCommentInput): Promise<void> {
+    const { role } = this.getDocAndRole(input.documentId, input.actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    const idx = this.state.comments.findIndex(
+      (c) => c.id === input.commentId && c.documentId === input.documentId
+    );
+    if (idx === -1) {
+      throw new StoreError("Comment not found.", 404);
+    }
+
+    const comment = this.state.comments[idx];
+    if (comment.authorId !== input.actorUserId && role !== "owner") {
+      throw new StoreError(
+        "Only the comment author or document owner can delete this comment.",
+        403
+      );
+    }
+
+    this.state.comments.splice(idx, 1);
+    this.persist();
+  }
+
+  async listVersions(
+    documentId: string,
+    actorUserId: string
+  ): Promise<DocumentVersionDetail[]> {
+    const { doc, role } = this.getDocAndRole(documentId, actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    let sorted = this.getSortedDocVersions(doc.id);
+    if (sorted.length === 0) {
+      const initial = this.recordVersionInternal({
+        doc,
+        authorId: doc.ownerId,
+        reason: doc.sourceFileName ? "Imported from file" : "Initial version",
+        coalesceAutosave: false,
+        timestampIso: doc.updatedAt,
+      });
+      this.persist();
+      sorted = [initial];
+    }
+
+    return sorted.map((v) => this.toVersionDetail(v));
+  }
+
+  async createVersionCheckpoint(
+    input: CreateVersionCheckpointInput
+  ): Promise<DocumentVersionDetail> {
+    const { doc, role } = this.getDocAndRole(input.documentId, input.actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "View-only collaborators cannot create version checkpoints.",
+        403
+      );
+    }
+
+    const reasonCheck = validateCheckpointReason(input.reason ?? "Manual checkpoint");
+    if (!reasonCheck.ok) {
+      throw new StoreError(reasonCheck.error, 400);
+    }
+
+    const created = this.recordVersionInternal({
+      doc,
+      authorId: input.actorUserId,
+      reason: reasonCheck.value,
+      coalesceAutosave: false,
+    });
+    this.persist();
+    return this.toVersionDetail(created);
+  }
+
+  async restoreDocumentVersion(input: RestoreVersionInput): Promise<{
+    document: DocumentDetail;
+    versions: DocumentVersionDetail[];
+  }> {
+    const { doc, role } = this.getDocAndRole(input.documentId, input.actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "View-only collaborators cannot restore previous versions.",
+        403
+      );
+    }
+
+    const target = this.state.versions.find(
+      (v) => v.id === input.versionId && v.documentId === doc.id
+    );
+    if (!target) {
+      throw new StoreError("Version checkpoint not found.", 404);
+    }
+
+    const latest = this.getSortedDocVersions(doc.id)[0];
+    if (
+      !latest ||
+      !sameDocSnapshot(latest.title, latest.content, doc.title, doc.content)
+    ) {
+      this.recordVersionInternal({
+        doc,
+        authorId: input.actorUserId,
+        reason: "Before restore",
+        coalesceAutosave: false,
+      });
+    }
+
+    const restoredAt = new Date(Date.now() + 1).toISOString();
+    doc.title = target.title;
+    doc.content = structuredClone(target.content);
+    doc.updatedAt = restoredAt;
+
+    this.recordVersionInternal({
+      doc,
+      authorId: input.actorUserId,
+      reason: "Restored version",
+      coalesceAutosave: false,
+      timestampIso: restoredAt,
+    });
+
+    this.persist();
+    return {
+      document: this.toDocumentDetail(doc, input.actorUserId),
+      versions: this.getSortedDocVersions(doc.id).map((v) =>
+        this.toVersionDetail(v)
+      ),
+    };
+  }
+
+  private pruneExpiredPresence(): boolean {
+    const cutoff = Date.now() - PRESENCE_TTL_MS;
+    const before = this.state.presence.length;
+    this.state.presence = this.state.presence.filter(
+      (p) => new Date(p.lastSeenAt).getTime() >= cutoff
+    );
+    return this.state.presence.length !== before;
+  }
+
+  private buildCollaboratorPresence(
+    doc: SeedDocumentRecord,
+    docShares: SeedShareRecord[]
+  ): DocumentCollaboratorPresence[] {
+    const active = this.state.presence.filter((p) => p.documentId === doc.id);
+    const grouped = new Map<
+      string,
+      { status: PresenceStatus; lastSeenAt: string; tabCount: number }
+    >();
+
+    for (const entry of active) {
+      const prev = grouped.get(entry.userId);
+      if (!prev) {
+        grouped.set(entry.userId, {
+          status: entry.status,
+          lastSeenAt: entry.lastSeenAt,
+          tabCount: 1,
+        });
+      } else {
+        prev.tabCount += 1;
+        if (entry.status === "editing") {
+          prev.status = "editing";
+        }
+        if (new Date(entry.lastSeenAt).getTime() > new Date(prev.lastSeenAt).getTime()) {
+          prev.lastSeenAt = entry.lastSeenAt;
+        }
+      }
+    }
+
+    const result: DocumentCollaboratorPresence[] = [];
+    for (const [userId, agg] of grouped.entries()) {
+      const user = this.state.users.find((u) => u.id === userId);
+      if (!user) continue;
+      const role = resolveDocumentAccess(userId, doc.ownerId, docShares);
+      if (!canReadDocument(role) || role === "none") continue;
+      const clampedStatus: PresenceStatus = canEditDocument(role)
+        ? agg.status
+        : "viewing";
+      result.push({
+        user: toPublicUser(user),
+        status: clampedStatus,
+        accessRole: role,
+        lastSeenAt: agg.lastSeenAt,
+        tabCount: agg.tabCount,
+      });
+    }
+
+    return result.sort((a, b) => {
+      if (a.status !== b.status) {
+        return a.status === "editing" ? -1 : 1;
+      }
+      return a.user.name.localeCompare(b.user.name);
+    });
+  }
+
+  async listPresence(
+    documentId: string,
+    actorUserId: string
+  ): Promise<DocumentCollaboratorPresence[]> {
+    const { doc, docShares, role } = this.getDocAndRole(documentId, actorUserId);
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    if (this.pruneExpiredPresence()) {
+      this.persist();
+    }
+    return this.buildCollaboratorPresence(doc, docShares);
+  }
+
+  async upsertPresence(
+    input: UpsertPresenceInput
+  ): Promise<DocumentCollaboratorPresence[]> {
+    const { doc, docShares, role } = this.getDocAndRole(
+      input.documentId,
+      input.actorUserId
+    );
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+
+    const validated = validatePresenceInput({
+      tabId: input.tabId,
+      status: input.status,
+    });
+    if (!validated.ok) {
+      throw new StoreError(validated.error, 400);
+    }
+
+    this.pruneExpiredPresence();
+    const effectiveStatus: PresenceStatus = canEditDocument(role)
+      ? validated.value.status
+      : "viewing";
+    const nowIso = new Date().toISOString();
+
+    const existing = this.state.presence.find(
+      (p) =>
+        p.documentId === doc.id &&
+        p.userId === input.actorUserId &&
+        p.tabId === validated.value.tabId
+    );
+    if (existing) {
+      existing.status = effectiveStatus;
+      existing.lastSeenAt = nowIso;
+    } else {
+      this.state.presence.push({
+        documentId: doc.id,
+        userId: input.actorUserId,
+        tabId: validated.value.tabId,
+        status: effectiveStatus,
+        lastSeenAt: nowIso,
+      });
+    }
+
+    this.persist();
+    return this.buildCollaboratorPresence(doc, docShares);
+  }
+
+  async removePresence(input: RemovePresenceInput): Promise<void> {
+    const tabTrimmed = input.tabId?.trim();
+    if (!tabTrimmed) return;
+    const before = this.state.presence.length;
+    this.state.presence = this.state.presence.filter(
+      (p) =>
+        !(
+          p.documentId === input.documentId &&
+          p.userId === input.actorUserId &&
+          p.tabId === tabTrimmed
+        )
+    );
+    if (this.state.presence.length !== before) {
+      this.persist();
+    }
   }
 
   async uploadRawFile(params: {
@@ -368,11 +984,13 @@ export class LocalFileDocumentStore extends InMemoryDocumentStore {
   constructor(dataDir = path.join(process.cwd(), ".local-data")) {
     fs.mkdirSync(dataDir, { recursive: true });
     const storeFilePath = path.join(dataDir, "store.json");
-    let loaded: PersistedState | undefined;
+    let loaded: Partial<PersistedState> | undefined;
 
     if (fs.existsSync(storeFilePath)) {
       try {
-        loaded = JSON.parse(fs.readFileSync(storeFilePath, "utf8")) as PersistedState;
+        loaded = JSON.parse(
+          fs.readFileSync(storeFilePath, "utf8")
+        ) as Partial<PersistedState>;
       } catch {
         loaded = undefined;
       }
@@ -384,9 +1002,7 @@ export class LocalFileDocumentStore extends InMemoryDocumentStore {
     this.uploadsDir = path.join(dataDir, "uploads");
     fs.mkdirSync(this.uploadsDir, { recursive: true });
 
-    if (!loaded) {
-      this.persist();
-    }
+    this.persist();
   }
 
   protected override persist(): void {

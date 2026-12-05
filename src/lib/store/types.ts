@@ -1,8 +1,12 @@
 import type {
+  DocumentCollaboratorPresence,
+  DocumentCommentView,
   DocumentDetail,
   DocumentShareView,
   DocumentSummary,
+  DocumentVersionDetail,
   PublicUser,
+  PresenceStatus,
   SharePermission,
   TipTapDoc,
   UserRecord,
@@ -31,6 +35,7 @@ export interface UpdateDocumentInput {
   documentId: string;
   title?: string;
   content?: TipTapDoc;
+  checkpointReason?: string;
 }
 
 export interface ShareDocumentInput {
@@ -44,6 +49,52 @@ export interface RevokeShareInput {
   actorUserId: string;
   documentId: string;
   targetUserId: string;
+}
+
+export interface CreateCommentInput {
+  actorUserId: string;
+  documentId: string;
+  body: string;
+  quotedText?: string | null;
+}
+
+export interface UpdateCommentInput {
+  actorUserId: string;
+  documentId: string;
+  commentId: string;
+  resolved?: boolean;
+  body?: string;
+}
+
+export interface DeleteCommentInput {
+  actorUserId: string;
+  documentId: string;
+  commentId: string;
+}
+
+export interface CreateVersionCheckpointInput {
+  actorUserId: string;
+  documentId: string;
+  reason?: string;
+}
+
+export interface RestoreVersionInput {
+  actorUserId: string;
+  documentId: string;
+  versionId: string;
+}
+
+export interface UpsertPresenceInput {
+  actorUserId: string;
+  documentId: string;
+  tabId: string;
+  status: PresenceStatus;
+}
+
+export interface RemovePresenceInput {
+  actorUserId: string;
+  documentId: string;
+  tabId: string;
 }
 
 export interface DocumentStore {
@@ -62,6 +113,22 @@ export interface DocumentStore {
 
   shareDocument(input: ShareDocumentInput): Promise<DocumentShareView>;
   revokeShare(input: RevokeShareInput): Promise<void>;
+
+  listComments(documentId: string, actorUserId: string): Promise<DocumentCommentView[]>;
+  createComment(input: CreateCommentInput): Promise<DocumentCommentView>;
+  updateComment(input: UpdateCommentInput): Promise<DocumentCommentView>;
+  deleteComment(input: DeleteCommentInput): Promise<void>;
+
+  listVersions(documentId: string, actorUserId: string): Promise<DocumentVersionDetail[]>;
+  createVersionCheckpoint(input: CreateVersionCheckpointInput): Promise<DocumentVersionDetail>;
+  restoreDocumentVersion(input: RestoreVersionInput): Promise<{
+    document: DocumentDetail;
+    versions: DocumentVersionDetail[];
+  }>;
+
+  listPresence(documentId: string, actorUserId: string): Promise<DocumentCollaboratorPresence[]>;
+  upsertPresence(input: UpsertPresenceInput): Promise<DocumentCollaboratorPresence[]>;
+  removePresence(input: RemovePresenceInput): Promise<void>;
 
   uploadRawFile(params: {
     ownerId: string;

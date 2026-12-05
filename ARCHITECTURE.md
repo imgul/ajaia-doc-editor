@@ -16,21 +16,24 @@ The goal within a strict ~4-hour timebox was not to clone Google Docs' surface a
 
 | Deprioritized Feature | Why We Cut It |
 | :--- | :--- |
-| **Real-time CRDT co-editing / live cursors (Yjs / WebSockets)** | Proper conflict-free concurrent editing requires dedicated Yjs/Supabase Realtime state sync and cursor awareness UX that would consume most of a 4-hour budget without improving core single-session persistence or sharing clarity. Last-write-wins auto-save + `Cmd/Ctrl+S` covers asynchronous collaboration cleanly. |
+| **Character-level CRDT co-editing / live caret cursors (Yjs / WebSockets)** | Full ProseMirror CRDT state merge requires dedicated Yjs rooms and operational-transform cursor overlays beyond a focused MVP slice. Instead, we shipped lightweight authenticated **real-time collaboration indicators** (`Editing` vs `Viewing` presence heartbeats + `BroadcastChannel` sync) paired with **version history checkpoints** so collaborators have live awareness and safe rollback without CRDT complexity. |
 | **Enterprise auth flows (OAuth, magic links, password reset emails)** | Requiring reviewers to verify real email addresses or create multiple inboxes adds friction when testing sharing. Seeded accounts with real `scrypt` password verification + 1-click account switching let reviewers test 4 distinct personas in seconds. |
 | **Complex binary imports (`.docx`, `.pdf`, inline images)** | Reliable `.docx`/`.pdf` layout extraction is brittle and heavy. Restricting uploads explicitly to UTF-8 `.txt` and `.md` files (max 2 MB) delivers deterministic, lossless block conversion into TipTap JSON. |
-| **Comments, suggestions, pagination rulers, & version history** | Valuable in mature editors, secondary to rock-solid editing, persistence, and permission boundaries in an MVP slice. |
 
-### Chosen Stretch Enhancements
-Once all core requirements were solid and verified, we added two focused stretch capabilities from the prompt:
+### Shipped Stretch Enhancements
+Once all core requirements were solid and verified, we layered in all five optional stretch capabilities cleanly:
 1. **Role-based sharing permissions (`Can edit` vs. `Can view`):**
    - Owners choose `Can edit` or `Can view` when granting or updating collaborator access.
-   - `Can view` collaborators get a read-only TipTap canvas with formatting controls hidden, and server `PATCH` / `DELETE` / `POST /shares` endpoints reject unauthorized mutations with `403 Forbidden`.
+   - `Can view` collaborators get a read-only TipTap canvas with formatting controls hidden, and server `PATCH` / `DELETE` / `POST` mutation endpoints reject unauthorized writes with `403 Forbidden`.
 2. **Export to PDF, Markdown, Word (`.docx`), Plain Text, and HTML:**
    - Authenticated server endpoint (`GET /api/documents/[id]/export?format=pdf|docx|md|txt|html`) plus an **Export** menu in the editor (which flushes unsaved edits before downloading) and 1-click **Download PDF** on workspace cards.
    - Uses `pdf-lib` for multi-page vector PDF typesetting and `fflate` for OpenXML `.docx` generation, alongside lossless `.md` round-tripping.
-3. **Toggle-able 3-Pane Reading & Writing Workspace:**
-   - Added a live **Table of contents** panel on the left (`H1`–`H3` outline with scroll tracking and jump-to-heading) and a **Comments** side panel on the right explicitly marked **"Coming soon"** (preserving deliberate scope discipline while establishing the layout architecture), both independently toggle-able for distraction-free writing.
+3. **Contextual Commenting (`Comments` right-hand side panel):**
+   - Persistent `document_comments` threads supporting optional quoted editor text selections, `Open` / `All` thread filters, resolve/reopen toggles, and role-enforced permissions (`Owner`/`Editor` can post & resolve; `Viewer` has read-only access; comment author or document owner can delete).
+4. **Document Version History & Non-Destructive Restore:**
+   - Persistent `document_versions` snapshots with smart 3-minute autosave coalescing, explicit manual checkpoints (`Save` / `Cmd/Ctrl+S` or **Save checkpoint**), read-only formatted snapshot preview, and 1-click **Restore this version** (which saves a `"Before restore"` safety checkpoint first).
+5. **Real-Time Collaboration Indicators & Responsive 3-Pane Workspace:**
+   - Authenticated presence heartbeats (`document_presence` with 35s TTL + `BroadcastChannel` instant local-tab sync) showing active collaborators (`Editing` vs `Viewing`) in a monochrome header bar, paired with toggle-able **Table of contents** and **Comments** panels (desktop columns + `< lg` mobile drawers).
 
 ---
 
@@ -46,15 +49,21 @@ Once all core requirements were solid and verified, we added two focused stretch
 
 ## 4. Data Model
 
-Defined in [`supabase/migrations/001_initial_schema.sql`](./supabase/migrations/001_initial_schema.sql):
+Defined in [`supabase/migrations/001_initial_schema.sql`](./supabase/migrations/001_initial_schema.sql), [`002_security_and_index_optimizations.sql`](./supabase/migrations/002_security_and_index_optimizations.sql), and [`003_comments_versions_and_presence.sql`](./supabase/migrations/003_comments_versions_and_presence.sql):
 
 - **`public.users`**
-  - `id (uuid PK)`, `email (text unique)`, `name (text)`, `role_title (text)`, `avatar_color (text)`, `password_hash (text, scrypt)`, `created_at (timestamptz)`
+  - `id (uuid PK)`, `email (text unique, lowercase invariant)`, `name (text)`, `role_title (text)`, `avatar_color (text)`, `password_hash (text, scrypt)`, `created_at (timestamptz)`
 - **`public.documents`**
   - `id (uuid PK)`, `title (text, 1..200 chars)`, `content (jsonb, TipTap doc)`, `owner_id (uuid FK -> users.id ON DELETE CASCADE)`, `source_file_name (text nullable)`, `source_file_path (text nullable)`, `created_at`, `updated_at`
 - **`public.document_shares`**
   - `id (uuid PK)`, `document_id (uuid FK -> documents.id ON DELETE CASCADE)`, `shared_with_user_id (uuid FK -> users.id ON DELETE CASCADE)`, `permission ('view' | 'edit')`, `created_at`
   - `UNIQUE (document_id, shared_with_user_id)` enables idempotent permission updates (`upsert`).
+- **`public.document_comments`**
+  - `id (uuid PK)`, `document_id (uuid FK -> documents.id ON DELETE CASCADE)`, `author_id (uuid FK -> users.id ON DELETE CASCADE)`, `body (text, 1..2000 chars)`, `quoted_text (text nullable, <=280 chars)`, `resolved (boolean)`, `created_at`, `updated_at`
+- **`public.document_versions`**
+  - `id (uuid PK)`, `document_id (uuid FK -> documents.id ON DELETE CASCADE)`, `author_id (uuid FK -> users.id ON DELETE CASCADE)`, `title (text)`, `content (jsonb)`, `snippet (text)`, `word_count (int)`, `reason (text)`, `created_at`
+- **`public.document_presence`**
+  - Composite PK `(document_id, user_id, tab_id)` with `status ('viewing' | 'editing')` and `last_seen_at (timestamptz)` (35s server TTL).
 - **Supabase Storage (`document-uploads` bucket)**
   - Private bucket (2 MB cap) archiving raw uploaded `.txt` and `.md` files under `<owner_id>/<timestamp>-<filename>`, cleaned up automatically when the parent document is deleted.
 
@@ -77,16 +86,18 @@ Because authentication uses seeded accounts rather than Supabase GoTrue JWTs in 
 
 ### Working End-to-End Today
 - Create, rename, rich-text format (`H1`–`H3`, bold, italic, underline, bullet & numbered lists), auto-save, `Cmd/Ctrl+S` save, delete, and reopen documents across browser refreshes.
-- Toggle-able 3-pane editor layout with a live **Table of contents** outline on the left and a **Comments ("Coming soon")** panel on the right.
+- Toggle-able 3-pane editor layout (and responsive mobile slide-over drawers) with a live **Table of contents** outline on the left and persistent **Comments** review threads (optional quoted selections + resolve/reopen) on the right.
+- **Document version history** (`History`) with automatic 3-minute autosave coalescing, manual checkpoints, read-only snapshot preview, and non-destructive 1-click **Restore this version**.
+- **Real-time collaboration indicators** showing active `Editing` / `Viewing` collaborators across sessions and tabs with server-enforced role clamping.
 - Upload `.txt` and `.md` files (with extension, size, empty-file, and binary null-byte validation) -> archive in Supabase Storage -> convert into structured editable TipTap documents.
 - Export any accessible document as **PDF (`.pdf`)**, **Word (`.docx`)**, **Markdown (`.md`)**, **Plain text (`.txt`)**, or **HTML (`.html`)**, plus clean `@media print` support.
 - Share documents with `Can edit` or `Can view` permissions, update permissions, revoke access, and view clear Owned vs. Shared distinctions across 4 seeded personas.
 
 ### Incomplete / Scoped-Out Surface
-- **Inline Comment Threads (`Comments` right-hand panel):** The toggle-able right-hand **Comments** panel is intentionally stubbed as **"Coming soon"** rather than shipping half-baked anchor ranges without ProseMirror position-mapping across edits.
+- **Character-level CRDT simultaneous co-editing & inline ProseMirror highlight ranges:** Multi-user presence (`Editing` / `Viewing`) and version restore are live, while character-by-character Yjs CRDT merging and inline ProseMirror mark decorations remain intentionally scoped out to keep persistence simple and deterministic.
 
 ### What I Would Build Next with Another 2–4 Hours
-1. **Anchored inline comments & resolution threads:** Activate the right-hand Comments panel by storing ProseMirror mark anchors + `document_comments` rows in Postgres with resolve/reopen states.
-2. **Optimistic concurrency / conflict detection:** Include `updated_at` (or an integer `version` column) on `PATCH /api/documents/[id]` so two editors saving simultaneously get a clean merge/reload prompt instead of silent last-write-wins overwrite.
-3. **Lightweight presence indicators & version snapshots:** Use Supabase Realtime Presence channels to display active viewer/editor avatars in the document header alongside periodic document snapshots.
-4. **Playwright browser E2E suite:** Complement the 10 Vitest domain/store/export specs with headless browser tests exercising toolbar interactions, side-panel toggles, and file uploads.
+1. **Inline ProseMirror range marks for comments:** Highlight quoted passages directly inside the editor canvas and scroll to the anchored paragraph on click.
+2. **Optimistic concurrency / conflict detection:** Include `updated_at` (or an integer `version` column) on `PATCH /api/documents/[id]` so two editors saving simultaneously get a clean merge/diff prompt instead of last-write-wins overwrite.
+3. **Side-by-side visual diff in Version History:** Highlight block-level additions/deletions when comparing any two checkpoints before restoring.
+4. **Playwright browser E2E suite:** Complement the 13 Vitest domain/store/export/collab specs with headless browser tests across desktop and 375px mobile viewports.

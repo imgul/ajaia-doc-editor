@@ -31,6 +31,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       request.json().catch(() => null) as Promise<{
         title?: string;
         content?: TipTapDoc;
+        checkpointReason?: string;
       } | null>,
     ]);
 
@@ -43,6 +44,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       documentId: id,
       title: body.title,
       content: body.content,
+      checkpointReason: body.checkpointReason,
     });
 
     return jsonPrivate({ document: updated });

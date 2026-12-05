@@ -15,6 +15,7 @@ import {
   Check,
   Eye,
   FileText,
+  History,
   ListTree,
   Loader2,
   Lock,
@@ -27,35 +28,52 @@ import {
 } from "lucide-react";
 import { canEditDocument } from "@/lib/access";
 import { extractHeadingsFromTipTap } from "@/lib/toc";
-import type { DocumentDetail, PublicUser, TipTapDoc } from "@/lib/types";
+import type {
+  DocumentCollaboratorPresence,
+  DocumentCommentView,
+  DocumentDetail,
+  DocumentVersionDetail,
+  PresenceStatus,
+  PublicUser,
+  TipTapDoc,
+} from "@/lib/types";
 import { validateDocumentTitle } from "@/lib/validation";
 import { AccountSwitcherBar } from "./AccountSwitcherBar";
+import { CollaborationPresenceBar } from "./CollaborationPresenceBar";
 import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
-import {
-  CommentsComingSoonPanel,
-  TableOfContentsPanel,
-} from "./EditorSidePanels";
+import { CommentsPanel, TableOfContentsPanel } from "./EditorSidePanels";
 import { ExportMenu } from "./ExportMenu";
 import { LoginView } from "./LoginView";
 import { RichTextEditor } from "./RichTextEditor";
 import { ShareModal } from "./ShareModal";
+import { VersionHistoryModal } from "./VersionHistoryModal";
 
 interface DocumentEditorClientProps {
   documentId: string;
   initialUser: PublicUser | null;
   initialUsers: PublicUser[];
   initialDocument: DocumentDetail | null;
+  initialComments?: DocumentCommentView[];
+  initialVersions?: DocumentVersionDetail[];
+  initialCollaborators?: DocumentCollaboratorPresence[];
   initialErrorStatus: number | null;
   initialErrorMessage: string | null;
 }
 
 type SaveStatus = "saved" | "dirty" | "saving" | "error";
 
+const PRESENCE_HEARTBEAT_MS = 12_000;
+const EDITING_ACTIVITY_WINDOW_MS = 8_000;
+const BROADCAST_CHANNEL_NAME = "ajaia-doc-collab";
+
 export function DocumentEditorClient({
   documentId,
   initialUser,
   initialUsers,
   initialDocument,
+  initialComments = [],
+  initialVersions = [],
+  initialCollaborators = [],
   initialErrorStatus,
   initialErrorMessage,
 }: DocumentEditorClientProps) {
@@ -75,9 +93,22 @@ export function DocumentEditorClient({
   const [editorContent, setEditorContent] = useState<TipTapDoc | null>(
     initialDocument?.content ?? null
   );
+  // Bumped when restoring a historical version or switching accounts so TipTap resets cleanly
+  const [editorRevision, setEditorRevision] = useState(0);
+
+  const [comments, setComments] =
+    useState<DocumentCommentView[]>(initialComments);
+  const [versions, setVersions] =
+    useState<DocumentVersionDetail[]>(initialVersions);
+  const [collaborators, setCollaborators] = useState<
+    DocumentCollaboratorPresence[]
+  >(initialCollaborators);
+  const [selectedQuote, setSelectedQuote] = useState<string | null>(null);
+
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -89,6 +120,16 @@ export function DocumentEditorClient({
     null
   );
 
+  const tabIdRef = useRef<string>("");
+  if (!tabIdRef.current) {
+    tabIdRef.current =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `tab-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  const lastEditActivityAtRef = useRef<number>(0);
+  const broadcastRef = useRef<BroadcastChannel | null>(null);
   const pendingSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestDraftRef = useRef<{ title: string; content: TipTapDoc | null }>({
     title: initialDocument?.title ?? "",
@@ -132,8 +173,181 @@ export function DocumentEditorClient({
     [editorContent, doc?.content]
   );
 
+  const openCommentsCount = useMemo(
+    () => comments.filter((c) => !c.resolved).length,
+    [comments]
+  );
+
+  const notifyCollabChannel = useCallback(
+    (type: "presence" | "comments") => {
+      try {
+        broadcastRef.current?.postMessage({
+          type,
+          documentId,
+          senderTabId: tabIdRef.current,
+        });
+      } catch {
+        // BroadcastChannel optional in older/non-browser environments
+      }
+    },
+    [documentId]
+  );
+
+  const sendPresenceHeartbeat = useCallback(
+    async (explicitStatus?: PresenceStatus) => {
+      if (!currentUser || !doc) return;
+      const recentlyEdited =
+        canEdit &&
+        Date.now() - lastEditActivityAtRef.current < EDITING_ACTIVITY_WINDOW_MS;
+      const status: PresenceStatus =
+        explicitStatus ?? (recentlyEdited ? "editing" : "viewing");
+
+      try {
+        const res = await fetch(`/api/documents/${documentId}/presence`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tabId: tabIdRef.current,
+            status,
+          }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          collaborators?: DocumentCollaboratorPresence[];
+        };
+        if (data.collaborators) {
+          setCollaborators(data.collaborators);
+        }
+      } catch {
+        // Ignore transient presence heartbeat errors
+      }
+    },
+    [currentUser, doc, canEdit, documentId]
+  );
+
+  const removeCurrentTabPresence = useCallback(async () => {
+    try {
+      await fetch(
+        `/api/documents/${documentId}/presence?tabId=${encodeURIComponent(tabIdRef.current)}`,
+        {
+          method: "DELETE",
+          keepalive: true,
+        }
+      );
+      notifyCollabChannel("presence");
+    } catch {
+      // Ignore cleanup errors during navigation
+    }
+  }, [documentId, notifyCollabChannel]);
+
+  // Real-time collaboration presence heartbeat + BroadcastChannel cross-tab sync
+  useEffect(() => {
+    if (!currentUser || !doc) return;
+
+    void sendPresenceHeartbeat();
+    notifyCollabChannel("presence");
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      void sendPresenceHeartbeat();
+    }, PRESENCE_HEARTBEAT_MS);
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        channel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
+        broadcastRef.current = channel;
+        channel.onmessage = (event: MessageEvent) => {
+          const payload = event.data as {
+            type?: string;
+            documentId?: string;
+            senderTabId?: string;
+          } | null;
+          if (
+            !payload ||
+            payload.documentId !== documentId ||
+            payload.senderTabId === tabIdRef.current
+          ) {
+            return;
+          }
+          if (payload.type === "presence") {
+            void fetch(`/api/documents/${documentId}/presence`, {
+              cache: "no-store",
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then(
+                (
+                  data: {
+                    collaborators?: DocumentCollaboratorPresence[];
+                  } | null
+                ) => {
+                  if (data?.collaborators) {
+                    setCollaborators(data.collaborators);
+                  }
+                }
+              )
+              .catch(() => null);
+          } else if (payload.type === "comments") {
+            void fetch(`/api/documents/${documentId}/comments`, {
+              cache: "no-store",
+            })
+              .then((r) => (r.ok ? r.json() : null))
+              .then((data: { comments?: DocumentCommentView[] } | null) => {
+                if (data?.comments) {
+                  setComments(data.comments);
+                }
+              })
+              .catch(() => null);
+          }
+        };
+      } catch {
+        channel = null;
+      }
+    }
+
+    function handlePageHide() {
+      void fetch(
+        `/api/documents/${documentId}/presence?tabId=${encodeURIComponent(tabIdRef.current)}`,
+        {
+          method: "DELETE",
+          keepalive: true,
+        }
+      ).catch(() => null);
+    }
+
+    window.addEventListener("pagehide", handlePageHide);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("pagehide", handlePageHide);
+      if (channel) {
+        channel.close();
+        if (broadcastRef.current === channel) {
+          broadcastRef.current = null;
+        }
+      }
+    };
+  }, [currentUser?.id, doc?.id, documentId, sendPresenceHeartbeat, notifyCollabChannel]);
+
+  const markEditingActivity = useCallback(() => {
+    if (!canEdit) return;
+    const now = Date.now();
+    const wasIdle =
+      now - lastEditActivityAtRef.current >= EDITING_ACTIVITY_WINDOW_MS;
+    lastEditActivityAtRef.current = now;
+    if (wasIdle) {
+      void sendPresenceHeartbeat("editing").then(() => {
+        notifyCollabChannel("presence");
+      });
+    }
+  }, [canEdit, sendPresenceHeartbeat, notifyCollabChannel]);
+
   const persistChanges = useCallback(
-    async (draftTitle: string, draftContent: TipTapDoc | null) => {
+    async (
+      draftTitle: string,
+      draftContent: TipTapDoc | null,
+      checkpointReason?: string
+    ) => {
       if (!doc || !canEditDocument(doc.accessRole)) return false;
 
       const titleCheck = validateDocumentTitle(draftTitle);
@@ -155,6 +369,7 @@ export function DocumentEditorClient({
           body: JSON.stringify({
             title: titleCheck.value,
             content: draftContent ?? doc.content,
+            checkpointReason,
           }),
         });
         const data = (await res.json()) as {
@@ -190,13 +405,13 @@ export function DocumentEditorClient({
       }
       setSaveStatus("dirty");
       pendingSaveTimerRef.current = setTimeout(() => {
-        void persistChanges(nextTitle, nextContent);
+        void persistChanges(nextTitle, nextContent, "Autosave checkpoint");
       }, 1000);
     },
     [persistChanges]
   );
 
-  // Cmd/Ctrl+S keyboard shortcut for immediate save
+  // Cmd/Ctrl+S keyboard shortcut for immediate manual checkpoint save
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
@@ -207,7 +422,8 @@ export function DocumentEditorClient({
         }
         void persistChanges(
           latestDraftRef.current.title,
-          latestDraftRef.current.content
+          latestDraftRef.current.content,
+          "Manual save"
         );
       }
     }
@@ -241,6 +457,9 @@ export function DocumentEditorClient({
 
     if (!meData.currentUser) {
       setDoc(null);
+      setComments([]);
+      setVersions([]);
+      setCollaborators([]);
       return;
     }
 
@@ -251,6 +470,9 @@ export function DocumentEditorClient({
 
     if (!docRes.ok || !docData.document) {
       setDoc(null);
+      setComments([]);
+      setVersions([]);
+      setCollaborators([]);
       setErrorStatus(docRes.status);
       setErrorMessage(
         docData.error ?? "Unable to load this document for the selected user."
@@ -258,11 +480,34 @@ export function DocumentEditorClient({
       return;
     }
 
+    const [commentsRes, versionsRes, presenceRes] = await Promise.all([
+      fetch(`/api/documents/${documentId}/comments`, { cache: "no-store" }),
+      fetch(`/api/documents/${documentId}/versions`, { cache: "no-store" }),
+      fetch(`/api/documents/${documentId}/presence`, { cache: "no-store" }),
+    ]);
+
+    const commentsData = commentsRes.ok
+      ? ((await commentsRes.json()) as { comments?: DocumentCommentView[] })
+      : {};
+    const versionsData = versionsRes.ok
+      ? ((await versionsRes.json()) as { versions?: DocumentVersionDetail[] })
+      : {};
+    const presenceData = presenceRes.ok
+      ? ((await presenceRes.json()) as {
+          collaborators?: DocumentCollaboratorPresence[];
+        })
+      : {};
+
     setErrorStatus(null);
     setErrorMessage(null);
     setDoc(docData.document);
     setTitleInput(docData.document.title);
     setEditorContent(docData.document.content);
+    setEditorRevision((prev) => prev + 1);
+    setComments(commentsData.comments ?? []);
+    setVersions(versionsData.versions ?? []);
+    setCollaborators(presenceData.collaborators ?? []);
+    setSelectedQuote(null);
     setSaveStatus("saved");
     setSaveError(null);
     setTitleError(null);
@@ -275,13 +520,16 @@ export function DocumentEditorClient({
       }
       await persistChanges(
         latestDraftRef.current.title,
-        latestDraftRef.current.content
+        latestDraftRef.current.content,
+        "Autosave checkpoint"
       );
     }
   }, [canEdit, saveStatus, persistChanges]);
 
   const handleSwitchUser = async (userId: string) => {
     await flushUnsavedChanges();
+    await removeCurrentTabPresence();
+    lastEditActivityAtRef.current = 0;
 
     const res = await fetch("/api/auth/login", {
       method: "POST",
@@ -294,9 +542,14 @@ export function DocumentEditorClient({
   };
 
   const handleLogout = async () => {
+    await flushUnsavedChanges();
+    await removeCurrentTabPresence();
     await fetch("/api/auth/logout", { method: "POST" });
     setCurrentUser(null);
     setDoc(null);
+    setComments([]);
+    setVersions([]);
+    setCollaborators([]);
   };
 
   const handleConfirmDelete = async () => {
@@ -339,8 +592,36 @@ export function DocumentEditorClient({
     if (pendingSaveTimerRef.current) {
       clearTimeout(pendingSaveTimerRef.current);
     }
-    void persistChanges(titleInput, editorContent);
+    void persistChanges(titleInput, editorContent, "Manual save");
   };
+
+  const handleCommentsChange = useCallback(
+    (nextComments: DocumentCommentView[]) => {
+      setComments(nextComments);
+      notifyCollabChannel("comments");
+    },
+    [notifyCollabChannel]
+  );
+
+  const handleVersionRestored = useCallback(
+    (payload: {
+      document: DocumentDetail;
+      versions: DocumentVersionDetail[];
+    }) => {
+      if (pendingSaveTimerRef.current) {
+        clearTimeout(pendingSaveTimerRef.current);
+      }
+      setDoc(payload.document);
+      setTitleInput(payload.document.title);
+      setEditorContent(payload.document.content);
+      setVersions(payload.versions);
+      setEditorRevision((prev) => prev + 1);
+      setSaveStatus("saved");
+      setSaveError(null);
+      setTitleError(null);
+    },
+    []
+  );
 
   if (!currentUser) {
     return (
@@ -448,6 +729,7 @@ export function DocumentEditorClient({
                     onChange={(e) => {
                       const next = e.target.value;
                       setTitleInput(next);
+                      markEditingActivity();
                       if (!next.trim()) {
                         setTitleError("Document title cannot be empty.");
                       } else {
@@ -465,7 +747,11 @@ export function DocumentEditorClient({
                         if (pendingSaveTimerRef.current) {
                           clearTimeout(pendingSaveTimerRef.current);
                         }
-                        void persistChanges(titleInput, editorContent);
+                        void persistChanges(
+                          titleInput,
+                          editorContent,
+                          "Autosave checkpoint"
+                        );
                       }
                     }}
                     className={`w-full min-w-0 truncate rounded-md border px-1.5 py-0.5 text-[15px] font-medium tracking-tight text-zinc-900 transition-colors focus:bg-white focus-visible:ring-2 focus-visible:outline-none sm:w-auto sm:max-w-xs sm:px-2 lg:max-w-sm ${
@@ -511,7 +797,7 @@ export function DocumentEditorClient({
                 )}
 
                 {doc.sourceFileName ? (
-                  <span className="font-mono-meta hidden shrink-0 items-center gap-1 rounded border border-zinc-200/70 bg-[#fafafa] px-1.5 py-0.5 text-[11px] text-zinc-500 xl:inline-flex">
+                  <span className="font-mono-meta hidden shrink-0 items-center gap-1 rounded border border-zinc-200/70 bg-[#fafafa] px-1.5 py-0.5 text-[11px] text-zinc-500 2xl:inline-flex">
                     <FileText
                       className="h-3 w-3 text-zinc-400"
                       strokeWidth={1.5}
@@ -534,6 +820,11 @@ export function DocumentEditorClient({
           <div className="flex items-center gap-1.5">
             {/* Tablet/Desktop Controls (md+) — moved to clean sub-bar on mobile (< md) to prevent header crowding */}
             <div className="hidden items-center gap-1.5 md:flex">
+              <CollaborationPresenceBar
+                collaborators={collaborators}
+                currentUserId={currentUser.id}
+              />
+
               <div
                 role="group"
                 aria-label="Side panels"
@@ -593,6 +884,11 @@ export function DocumentEditorClient({
                     aria-hidden="true"
                   />
                   <span>Comments</span>
+                  {openCommentsCount > 0 ? (
+                    <span className="font-mono-meta tabular-nums rounded bg-zinc-200/70 px-1 py-0.2 text-[10px] text-zinc-700">
+                      {openCommentsCount}
+                    </span>
+                  ) : null}
                 </button>
               </div>
 
@@ -601,7 +897,7 @@ export function DocumentEditorClient({
                 <span
                   aria-live="polite"
                   data-testid="save-status-indicator"
-                  className="hidden items-center gap-1 px-1 text-xs text-zinc-500 xl:inline-flex"
+                  className="hidden items-center gap-1 px-1 text-xs text-zinc-500 2xl:inline-flex"
                 >
                   {saveStatus === "saving" ? (
                     <>
@@ -656,9 +952,26 @@ export function DocumentEditorClient({
                     strokeWidth={1.5}
                     aria-hidden="true"
                   />
-                  <span className="hidden lg:inline">Save</span>
+                  <span className="hidden xl:inline">Save</span>
                 </button>
               ) : null}
+
+              {/* Version History Button */}
+              <button
+                type="button"
+                onClick={() => setVersionModalOpen(true)}
+                data-testid="open-version-history-button"
+                title="Version history"
+                aria-label="Open version history"
+                className="pressable inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+              >
+                <History
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span className="hidden xl:inline">History</span>
+              </button>
 
               {/* Export / Download Dropdown */}
               <ExportMenu
@@ -721,7 +1034,7 @@ export function DocumentEditorClient({
                 }
                 aria-pressed={mobileTocActive}
                 data-testid="mobile-toggle-toc-button"
-                className={`pressable inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                className={`pressable inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none sm:px-2 ${
                   mobileTocActive
                     ? "bg-white text-zinc-900 shadow-2xs"
                     : "text-zinc-600 hover:text-zinc-900"
@@ -744,7 +1057,7 @@ export function DocumentEditorClient({
                 }
                 aria-pressed={mobileCommentsActive}
                 data-testid="mobile-toggle-comments-button"
-                className={`pressable inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                className={`pressable inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none sm:px-2 ${
                   mobileCommentsActive
                     ? "bg-white text-zinc-900 shadow-2xs"
                     : "text-zinc-600 hover:text-zinc-900"
@@ -756,11 +1069,23 @@ export function DocumentEditorClient({
                   aria-hidden="true"
                 />
                 <span>Comments</span>
+                {openCommentsCount > 0 ? (
+                  <span className="font-mono-meta tabular-nums rounded bg-zinc-200/70 px-1 text-[10px] text-zinc-700">
+                    {openCommentsCount}
+                  </span>
+                ) : null}
               </button>
             </div>
 
-            {/* Right of Mobile Sub-bar: Save, Export & Delete */}
-            <div className="flex items-center gap-1.5">
+            {/* Right of Mobile Sub-bar: Presence, Save, History, Export & Delete */}
+            <div className="flex items-center gap-1">
+              <CollaborationPresenceBar
+                collaborators={collaborators}
+                currentUserId={currentUser.id}
+                compact
+                testId="mobile-collaboration-presence-bar"
+              />
+
               {canEdit ? (
                 <button
                   type="button"
@@ -769,7 +1094,7 @@ export function DocumentEditorClient({
                   data-testid="mobile-save-document-button"
                   title="Save document"
                   aria-label="Save document"
-                  className={`pressable inline-flex h-7.5 items-center gap-1 rounded-lg border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+                  className={`pressable inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
                     saveStatus === "dirty" || saveStatus === "error"
                       ? "border-zinc-900 bg-zinc-900 text-white"
                       : "border-zinc-200/90 bg-white text-zinc-700"
@@ -788,7 +1113,7 @@ export function DocumentEditorClient({
                       aria-hidden="true"
                     />
                   )}
-                  <span className="text-[11px]">
+                  <span className="hidden text-[11px] sm:inline">
                     {saveStatus === "saving"
                       ? "Saving"
                       : saveStatus === "dirty"
@@ -796,16 +1121,22 @@ export function DocumentEditorClient({
                         : "Saved"}
                   </span>
                 </button>
-              ) : (
-                <span className="inline-flex items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] text-zinc-600">
-                  <Eye
-                    className="h-3 w-3 text-zinc-400"
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  />
-                  View only
-                </span>
-              )}
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => setVersionModalOpen(true)}
+                data-testid="mobile-version-history-button"
+                title="Version history"
+                aria-label="Open version history"
+                className="pressable flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200/90 bg-white text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+              >
+                <History
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+              </button>
 
               <ExportMenu
                 documentId={doc.id}
@@ -848,7 +1179,13 @@ export function DocumentEditorClient({
               <span>{saveError}</span>
               <button
                 type="button"
-                onClick={() => void persistChanges(titleInput, editorContent)}
+                onClick={() =>
+                  void persistChanges(
+                    titleInput,
+                    editorContent,
+                    "Manual save"
+                  )
+                }
                 className="pressable shrink-0 rounded-md bg-zinc-900 px-2.5 py-1 font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
               >
                 Retry save
@@ -872,13 +1209,15 @@ export function DocumentEditorClient({
           {/* Center Column: Spacious Document Canvas */}
           <div className="min-w-0 flex-1">
             <RichTextEditor
-              key={doc.id}
+              key={`${doc.id}-${editorRevision}`}
               documentId={doc.id}
               initialContent={doc.content}
               editable={canEdit}
               spacious={spaciousCanvas}
+              onSelectionQuoteChange={setSelectedQuote}
               onChange={(nextContent) => {
                 setEditorContent(nextContent);
+                markEditingActivity();
                 if (canEdit) {
                   scheduleAutosave(latestDraftRef.current.title, nextContent);
                 }
@@ -886,10 +1225,20 @@ export function DocumentEditorClient({
             />
           </div>
 
-          {/* Right Side Panel: Comments — Coming Soon (Desktop >= lg) */}
+          {/* Right Side Panel: Comments (Desktop >= lg) */}
           {commentsOpen ? (
-            <div className="sticky top-[74px] hidden min-h-[320px] w-68 shrink-0 lg:block">
-              <CommentsComingSoonPanel onHide={() => setCommentsOpen(false)} />
+            <div className="sticky top-[74px] hidden min-h-[320px] w-72 shrink-0 lg:block">
+              <CommentsPanel
+                documentId={doc.id}
+                currentUserId={currentUser.id}
+                isDocumentOwner={doc.isOwner}
+                canComment={canEdit}
+                comments={comments}
+                selectedQuote={selectedQuote}
+                onClearSelectedQuote={() => setSelectedQuote(null)}
+                onCommentsChange={handleCommentsChange}
+                onHide={() => setCommentsOpen(false)}
+              />
             </div>
           ) : null}
         </div>
@@ -911,7 +1260,7 @@ export function DocumentEditorClient({
           }}
         >
           <div
-            className={`h-full w-76 max-w-[86vw] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] px-3 ${
+            className={`h-full w-80 max-w-[88vw] pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] px-3 ${
               mobileDrawer === "comments"
                 ? "animate-drawer-right ml-auto"
                 : "animate-drawer-left mr-auto"
@@ -924,7 +1273,17 @@ export function DocumentEditorClient({
                 onSelectHeading={() => setMobileDrawer(null)}
               />
             ) : (
-              <CommentsComingSoonPanel onHide={() => setMobileDrawer(null)} />
+              <CommentsPanel
+                documentId={doc.id}
+                currentUserId={currentUser.id}
+                isDocumentOwner={doc.isOwner}
+                canComment={canEdit}
+                comments={comments}
+                selectedQuote={selectedQuote}
+                onClearSelectedQuote={() => setSelectedQuote(null)}
+                onCommentsChange={handleCommentsChange}
+                onHide={() => setMobileDrawer(null)}
+              />
             )}
           </div>
         </div>
@@ -936,6 +1295,18 @@ export function DocumentEditorClient({
         document={doc}
         allUsers={allUsers}
         onDocumentUpdated={(updated) => setDoc(updated)}
+      />
+
+      <VersionHistoryModal
+        open={versionModalOpen}
+        onClose={() => setVersionModalOpen(false)}
+        documentId={doc.id}
+        currentTitle={titleInput.trim() || doc.title}
+        canEdit={canEdit}
+        versions={versions}
+        onVersionsChange={setVersions}
+        onVersionRestored={handleVersionRestored}
+        onBeforeAction={flushUnsavedChanges}
       />
 
       <ConfirmDeleteModal

@@ -32,10 +32,17 @@ A lightweight collaborative document editor inspired by Google Docs, built as a 
    - Export any accessible document directly from the editor's **Export** menu (`GET /api/documents/[id]/export?format=pdf|docx|md|txt|html`) or 1-click **Download PDF** on workspace cards.
    - Includes a vector-typeset multi-page **PDF** generator (`pdf-lib`), OpenXML **Word (`.docx`)**, round-trippable **Markdown (`.md`)**, **Plain text (`.txt`)**, standalone styled **HTML (`.html`)**, and clean `@media print` support.
 
-5. **Toggle-able 3-Pane Editor Workspace**
+5. **Toggle-able 3-Pane Editor Workspace & Contextual Commenting**
    - **Left Panel:** Live **Table of contents** (`H1` / `H2` / `H3` outline with scroll tracking and jump-to-section).
-   - **Right Panel:** **Comments** panel (*Coming soon*).
-   - Both panels can be hidden or shown independently for a spacious, distraction-free writing canvas.
+   - **Right Panel:** Persistent **Comments** review threads with optional quoted editor text selections, `Open` / `All` filtering, resolve/reopen workflow, and role-enforced write access (`Owner` / `Editor` can post & resolve; `Viewer` has read-only access).
+   - Both panels can be hidden or shown independently on desktop (and open as crisp slide-over drawers on mobile) for a spacious, distraction-free writing canvas.
+
+6. **Document Version History & Non-Destructive Restore**
+   - Automatic initial/autosave coalesced snapshots (3-minute window) plus explicit manual checkpoints (`Save` / `Cmd/Ctrl + S` or **Save checkpoint**).
+   - Interactive 2-pane **Version history** modal (`History`) with read-only formatted snapshot preview and 1-click **Restore this version** (automatically preserving a pre-restore safety snapshot).
+
+7. **Real-Time Collaboration Indicators**
+   - Authenticated presence heartbeats (`POST`/`DELETE /api/documents/[id]/presence` with 35s TTL + `BroadcastChannel` cross-tab sync) surface active collaborators (`Editing` vs `Viewing`) in the editor header while clamping view-only users server-side so presence status cannot be spoofed.
 
 ---
 
@@ -85,7 +92,9 @@ Open [http://localhost:3000](http://localhost:3000). When `DATA_BACKEND=local` i
 3. **Apply database schema & storage bucket**
    Open the **Supabase SQL Editor** for your project and run:
    - [`supabase/migrations/001_initial_schema.sql`](./supabase/migrations/001_initial_schema.sql) — creates `users`, `documents`, `document_shares`, indexes, `updated_at` trigger, RLS lockdown, and the `document-uploads` Storage bucket.
+   - [`supabase/migrations/002_security_and_index_optimizations.sql`](./supabase/migrations/002_security_and_index_optimizations.sql) — adds composite indexes, normalized lowercase email invariants, and forced RLS.
    - [`supabase/seed.sql`](./supabase/seed.sql) — inserts the 4 seeded accounts, sample rich-text documents, and sharing grants.
+   - [`supabase/migrations/003_comments_versions_and_presence.sql`](./supabase/migrations/003_comments_versions_and_presence.sql) — creates `document_comments`, `document_versions`, and `document_presence` with forced RLS and seeds sample comments & version history.
 
 4. **Configure environment variables**
    Copy `.env.example` to `.env.local` and fill in your Supabase credentials (`Project Settings -> API`):

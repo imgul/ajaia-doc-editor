@@ -3,7 +3,13 @@ import { DocumentEditorClient } from "@/components/DocumentEditorClient";
 import { isStoreError } from "@/lib/api-helpers";
 import { getSessionUserIdFromCookies } from "@/lib/auth";
 import { getDocumentStore } from "@/lib/store";
-import type { DocumentDetail, PublicUser } from "@/lib/types";
+import type {
+  DocumentCollaboratorPresence,
+  DocumentCommentView,
+  DocumentDetail,
+  DocumentVersionDetail,
+  PublicUser,
+} from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +26,9 @@ export default async function DocumentPage({ params }: DocumentPageProps) {
   const store = getDocumentStore();
 
   let document: DocumentDetail | null = null;
+  let initialComments: DocumentCommentView[] = [];
+  let initialVersions: DocumentVersionDetail[] = [];
+  let initialCollaborators: DocumentCollaboratorPresence[] = [];
   let errorStatus: number | null = null;
   let errorMessage: string | null = null;
 
@@ -28,8 +37,16 @@ export default async function DocumentPage({ params }: DocumentPageProps) {
     sessionUserId
       ? store
           .getDocumentForUser(id, sessionUserId)
-          .then((loaded) => {
+          .then(async (loaded) => {
             document = loaded;
+            const [comments, versions, collaborators] = await Promise.all([
+              store.listComments(id, sessionUserId).catch(() => []),
+              store.listVersions(id, sessionUserId).catch(() => []),
+              store.listPresence(id, sessionUserId).catch(() => []),
+            ]);
+            initialComments = comments;
+            initialVersions = versions;
+            initialCollaborators = collaborators;
           })
           .catch((err: unknown) => {
             if (isStoreError(err)) {
@@ -49,6 +66,9 @@ export default async function DocumentPage({ params }: DocumentPageProps) {
 
   if (!currentUser) {
     document = null;
+    initialComments = [];
+    initialVersions = [];
+    initialCollaborators = [];
     errorStatus = null;
     errorMessage = null;
   }
@@ -59,6 +79,9 @@ export default async function DocumentPage({ params }: DocumentPageProps) {
       initialUser={currentUser}
       initialUsers={allUsers}
       initialDocument={document}
+      initialComments={initialComments}
+      initialVersions={initialVersions}
+      initialCollaborators={initialCollaborators}
       initialErrorStatus={errorStatus}
       initialErrorMessage={errorMessage}
     />
