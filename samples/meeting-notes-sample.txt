@@ -1,0 +1,11 @@
+Ajaia Customer Discovery Notes (Plain Text Import)
+
+Date: December 5, 2026
+Participants: Product Engineering & Design
+
+Key Takeaways:
+Teams want a fast, distraction-free writing surface that opens instantly and preserves formatting reliably across refreshes without requiring complex setup.
+
+Action Items:
+1. Keep the sharing model crystal clear: Owner, Can edit, and View only.
+2. Support importing plain .txt and .md notes directly into editable documents.
