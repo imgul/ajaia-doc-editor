@@ -3,10 +3,11 @@
 A lightweight collaborative document editor inspired by Google Docs, built as a focused full-stack product slice with **Next.js (App Router)**, **TypeScript**, **TipTap**, **Supabase (Postgres + Storage)**, **Tailwind CSS**, and **Vitest**.
 
 - **Live Deployment:** [https://ajaia-doc-editor-sepia.vercel.app](https://ajaia-doc-editor-sepia.vercel.app)
+- **Walkthrough Video (Loom):** [https://www.loom.com/share/10210a058ea44e709c2750d3ea47c778](https://www.loom.com/share/10210a058ea44e709c2750d3ea47c778)
 - **Architecture Note:** [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 - **AI Workflow Note:** [`AI_WORKFLOW.md`](./AI_WORKFLOW.md)
 - **Submission Manifest:** [`SUBMISSION.md`](./SUBMISSION.md)
-- **Walkthrough Video Link:** [`VIDEO_LINK.txt`](./VIDEO_LINK.txt)
+- **Walkthrough Video Link File:** [`VIDEO_LINK.txt`](./VIDEO_LINK.txt)
 
 ---
 
