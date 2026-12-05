@@ -89,6 +89,11 @@ export interface UpsertPresenceInput {
   documentId: string;
   tabId: string;
   status: PresenceStatus;
+  deviceLabel?: string;
+  cursorAnchor?: number | null;
+  cursorHead?: number | null;
+  pointerX?: number | null;
+  pointerY?: number | null;
 }
 
 export interface RemovePresenceInput {

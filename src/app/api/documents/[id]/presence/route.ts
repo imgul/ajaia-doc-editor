@@ -31,6 +31,11 @@ export async function POST(request: Request, context: RouteContext) {
       request.json().catch(() => null) as Promise<{
         tabId?: string;
         status?: PresenceStatus;
+        deviceLabel?: string;
+        cursorAnchor?: number | null;
+        cursorHead?: number | null;
+        pointerX?: number | null;
+        pointerY?: number | null;
       } | null>,
     ]);
 
@@ -43,6 +48,11 @@ export async function POST(request: Request, context: RouteContext) {
       documentId: id,
       tabId: typeof body.tabId === "string" ? body.tabId : "",
       status: body.status ?? "viewing",
+      deviceLabel: body.deviceLabel,
+      cursorAnchor: body.cursorAnchor,
+      cursorHead: body.cursorHead,
+      pointerX: body.pointerX,
+      pointerY: body.pointerY,
     });
 
     return jsonPrivate({ collaborators });

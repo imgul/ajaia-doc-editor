@@ -209,9 +209,36 @@ export function validateCheckpointReason(raw: unknown): ValidationResult<string>
   return { ok: true, value: trimmed };
 }
 
+const MAX_CURSOR_OFFSET = 2_000_000;
+
+function sanitizeOptionalCursorOffset(raw: unknown): number | null {
+  if (raw === undefined || raw === null) return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.max(0, Math.min(MAX_CURSOR_OFFSET, Math.floor(num)));
+}
+
+function sanitizeOptionalPointerRatio(raw: unknown): number | null {
+  if (raw === undefined || raw === null) return null;
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  return Math.max(0, Math.min(1, num));
+}
+
+function sanitizeDeviceLabel(raw: unknown): string {
+  if (typeof raw !== "string") return "Web";
+  const cleaned = raw.replace(/[^a-zA-Z0-9 ._-]/g, "").trim().slice(0, 24);
+  return cleaned || "Web";
+}
+
 export function validatePresenceInput(raw: unknown): ValidationResult<{
   tabId: string;
   status: PresenceStatus;
+  deviceLabel: string;
+  cursorAnchor: number | null;
+  cursorHead: number | null;
+  pointerX: number | null;
+  pointerY: number | null;
 }> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return { ok: false, error: "Presence payload must be an object." };
@@ -229,6 +256,11 @@ export function validatePresenceInput(raw: unknown): ValidationResult<{
     value: {
       tabId: obj.tabId.trim(),
       status: rawStatus,
+      deviceLabel: sanitizeDeviceLabel(obj.deviceLabel),
+      cursorAnchor: sanitizeOptionalCursorOffset(obj.cursorAnchor),
+      cursorHead: sanitizeOptionalCursorOffset(obj.cursorHead),
+      pointerX: sanitizeOptionalPointerRatio(obj.pointerX),
+      pointerY: sanitizeOptionalPointerRatio(obj.pointerY),
     },
   };
 }

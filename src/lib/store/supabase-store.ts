@@ -14,6 +14,7 @@ import {
   extractPlainTextSnippet,
 } from "../markdown-to-tiptap";
 import type {
+  CollaboratorSessionPresence,
   DocumentCollaboratorPresence,
   DocumentCommentView,
   DocumentDetail,
@@ -120,6 +121,11 @@ interface DbPresenceRow {
   user_id: string;
   tab_id: string;
   status: PresenceStatus;
+  device_label?: string | null;
+  cursor_anchor?: number | null;
+  cursor_head?: number | null;
+  pointer_x?: number | null;
+  pointer_y?: number | null;
   last_seen_at: string;
 }
 
@@ -1218,19 +1224,37 @@ export class SupabaseDocumentStore implements DocumentStore {
   ): DocumentCollaboratorPresence[] {
     const grouped = new Map<
       string,
-      { status: PresenceStatus; lastSeenAt: string; tabCount: number }
+      {
+        status: PresenceStatus;
+        lastSeenAt: string;
+        tabCount: number;
+        sessions: CollaboratorSessionPresence[];
+      }
     >();
 
     for (const row of rows) {
+      const sessionView: CollaboratorSessionPresence = {
+        tabId: row.tab_id,
+        status: row.status,
+        deviceLabel: row.device_label ?? "Web",
+        cursorAnchor: row.cursor_anchor ?? null,
+        cursorHead: row.cursor_head ?? null,
+        pointerX: row.pointer_x ?? null,
+        pointerY: row.pointer_y ?? null,
+        lastSeenAt: row.last_seen_at,
+      };
+
       const prev = grouped.get(row.user_id);
       if (!prev) {
         grouped.set(row.user_id, {
           status: row.status,
           lastSeenAt: row.last_seen_at,
           tabCount: 1,
+          sessions: [sessionView],
         });
       } else {
         prev.tabCount += 1;
+        prev.sessions.push(sessionView);
         if (row.status === "editing") {
           prev.status = "editing";
         }
@@ -1248,15 +1272,22 @@ export class SupabaseDocumentStore implements DocumentStore {
       if (!user) continue;
       const role = resolveDocumentAccess(userId, docRow.owner_id, grants);
       if (!canReadDocument(role) || role === "none") continue;
-      const clampedStatus: PresenceStatus = canEditDocument(role)
-        ? agg.status
-        : "viewing";
+      const canEdit = canEditDocument(role);
+      const clampedStatus: PresenceStatus = canEdit ? agg.status : "viewing";
+      const clampedSessions = agg.sessions
+        .map((s) => ({
+          ...s,
+          status: (canEdit ? s.status : "viewing") as PresenceStatus,
+        }))
+        .sort((a, b) => a.tabId.localeCompare(b.tabId));
+
       result.push({
         user,
         status: clampedStatus,
         accessRole: role,
         lastSeenAt: agg.lastSeenAt,
         tabCount: agg.tabCount,
+        sessions: clampedSessions,
       });
     }
 
@@ -1283,7 +1314,9 @@ export class SupabaseDocumentStore implements DocumentStore {
     const cutoffIso = new Date(Date.now() - PRESENCE_TTL_MS).toISOString();
     const { data, error } = await this.supabase
       .from("document_presence")
-      .select("document_id, user_id, tab_id, status, last_seen_at")
+      .select(
+        "document_id, user_id, tab_id, status, device_label, cursor_anchor, cursor_head, pointer_x, pointer_y, last_seen_at"
+      )
       .eq("document_id", docRow.id)
       .gte("last_seen_at", cutoffIso);
 
@@ -1313,6 +1346,11 @@ export class SupabaseDocumentStore implements DocumentStore {
     const validated = validatePresenceInput({
       tabId: input.tabId,
       status: input.status,
+      deviceLabel: input.deviceLabel,
+      cursorAnchor: input.cursorAnchor,
+      cursorHead: input.cursorHead,
+      pointerX: input.pointerX,
+      pointerY: input.pointerY,
     });
     if (!validated.ok) {
       throw new StoreError(validated.error, 400);
@@ -1324,18 +1362,30 @@ export class SupabaseDocumentStore implements DocumentStore {
     const nowIso = new Date().toISOString();
     const cutoffIso = new Date(Date.now() - PRESENCE_TTL_MS).toISOString();
 
+    const upsertRow: Record<string, unknown> = {
+      document_id: docRow.id,
+      user_id: input.actorUserId,
+      tab_id: validated.value.tabId,
+      status: effectiveStatus,
+      device_label: validated.value.deviceLabel,
+      last_seen_at: nowIso,
+    };
+    if (input.cursorAnchor !== undefined) {
+      upsertRow.cursor_anchor = validated.value.cursorAnchor;
+    }
+    if (input.cursorHead !== undefined) {
+      upsertRow.cursor_head = validated.value.cursorHead;
+    }
+    if (input.pointerX !== undefined) {
+      upsertRow.pointer_x = validated.value.pointerX;
+    }
+    if (input.pointerY !== undefined) {
+      upsertRow.pointer_y = validated.value.pointerY;
+    }
+
     const { error: upsertErr } = await this.supabase
       .from("document_presence")
-      .upsert(
-        {
-          document_id: docRow.id,
-          user_id: input.actorUserId,
-          tab_id: validated.value.tabId,
-          status: effectiveStatus,
-          last_seen_at: nowIso,
-        },
-        { onConflict: "document_id,user_id,tab_id" }
-      );
+      .upsert(upsertRow, { onConflict: "document_id,user_id,tab_id" });
 
     if (upsertErr) {
       throw new StoreError(`Failed to update presence: ${upsertErr.message}`, 500);
@@ -1349,7 +1399,9 @@ export class SupabaseDocumentStore implements DocumentStore {
 
     const { data, error } = await this.supabase
       .from("document_presence")
-      .select("document_id, user_id, tab_id, status, last_seen_at")
+      .select(
+        "document_id, user_id, tab_id, status, device_label, cursor_anchor, cursor_head, pointer_x, pointer_y, last_seen_at"
+      )
       .eq("document_id", docRow.id)
       .gte("last_seen_at", cutoffIso);
 
