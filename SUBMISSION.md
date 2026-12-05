@@ -4,8 +4,8 @@
 - **Role:** AI-Native Full Stack Product Engineer — Ajaia LLC
 - **Live Product URL:** [https://ajaia-doc-editor-sepia.vercel.app](https://ajaia-doc-editor-sepia.vercel.app)
 - **Source Repository:** [https://github.com/imgul/ajaia-doc-editor](https://github.com/imgul/ajaia-doc-editor)
-- **Google Drive Submission Folder:** `[PASTE YOUR GOOGLE DRIVE FOLDER LINK HERE]`
-- **Walkthrough Video (3–5 min):** `[PASTE YOUR LOOM / YOUTUBE / GOOGLE DRIVE VIDEO LINK HERE]`
+- **Google Drive Submission Folder:** [https://drive.google.com/drive/folders/14DRU-vWvZPY_qUP-aaA3AhaIzpzgheJc](https://drive.google.com/drive/folders/14DRU-vWvZPY_qUP-aaA3AhaIzpzgheJc)
+- **Walkthrough Video (Loom):** [https://www.loom.com/share/10210a058ea44e709c2750d3ea47c778](https://www.loom.com/share/10210a058ea44e709c2750d3ea47c778)
 
 ---
 
