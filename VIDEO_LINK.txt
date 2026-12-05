@@ -1,0 +1,11 @@
+Ajaia Full Stack Product Engineer Assessment — Walkthrough Video (3–5 min)
+==========================================================================
+
+Walkthrough Video URL:
+[PASTE YOUR UNLISTED LOOM OR YOUTUBE LINK HERE BEFORE SUBMITTING]
+
+Live Product URL:
+https://ajaia-doc-editor-sepia.vercel.app
+
+Source Repository:
+https://github.com/imgul/ajaia-doc-editor

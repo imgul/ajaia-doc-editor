@@ -1,1 +1,123 @@
-# ajaia-doc-editor
+# Ajaia Docs
+
+A lightweight collaborative document editor inspired by Google Docs, built as a focused full-stack product slice with **Next.js (App Router)**, **TypeScript**, **TipTap**, **Supabase (Postgres + Storage)**, **Tailwind CSS**, and **Vitest**.
+
+- **Live Deployment:** [https://ajaia-doc-editor-sepia.vercel.app](https://ajaia-doc-editor-sepia.vercel.app)
+- **Architecture Note:** [`ARCHITECTURE.md`](./ARCHITECTURE.md)
+- **AI Workflow Note:** [`AI_WORKFLOW.md`](./AI_WORKFLOW.md)
+- **Submission Manifest:** [`SUBMISSION.md`](./SUBMISSION.md)
+- **Walkthrough Video Link:** [`VIDEO_LINK.txt`](./VIDEO_LINK.txt)
+
+---
+
+## Core Capabilities
+
+1. **Document Creation & Rich-Text Editing**
+   - Create blank documents, rename inline with validation, edit formatted content on a clean paper-width canvas, and reopen documents across reloads.
+   - Supports **Headings (`H1`, `H2`, `H3`)**, **Bold**, **Italic**, **Underline**, **Bulleted Lists**, **Numbered Lists**, Undo/Redo, Clear Formatting, debounced auto-save, and explicit `Cmd/Ctrl + S` saving.
+   - Content is stored as **structured TipTap JSON** (`jsonb` in Postgres) so formatting and block hierarchy survive reloads cleanly.
+
+2. **File Upload Import (`.txt` & `.md` only)**
+   - Upload a `.txt` or `.md` file (up to **2 MB**) via drag-and-drop or file picker to create a new editable document.
+   - **Explicit file-type constraint:** Only `.txt` and `.md` UTF-8 text files are accepted. Other file extensions (`.pdf`, `.docx`, images, binaries) or files over 2 MB are rejected in both the UI and API with clear validation messages.
+   - Raw uploaded files are archived in the private `document-uploads` Supabase Storage bucket, while `.md` headings, bold/italic/underline marks, and lists are parsed directly into structured TipTap blocks.
+   - Ready-to-test sample files are included in [`samples/`](./samples/).
+
+3. **Role-Aware Sharing & Ownership Distinction**
+   - Document owners can grant or revoke access for other workspace users with **`Can edit`** or **`Can view`** permissions.
+   - Clear UI distinction between **Owned by me** and **Shared with me** (`Shared · Can edit` vs `Shared · View only`) on both the workspace dashboard and editor header.
+   - Enforced on both client and server: `View only` collaborators see a locked read-only canvas and receive `403 Forbidden` on write attempts; unshared users receive `403 Access Restricted`.
+
+---
+
+## Seeded Reviewer Accounts
+
+You can sign in with **1 click** on the landing screen (or switch accounts anytime from the top-right account switcher) or sign in via the Email + Password form:
+
+| Name | Email | Password | Seeded State |
+| :--- | :--- | :--- | :--- |
+| **Alex Rivera** | `alex@ajaia-demo.dev` | `ajaia-demo-123` | Owns 2 docs (*Ajaia Q4 Product Launch Brief*, *Private Engineering Scratchpad*); shared on 2 docs |
+| **Sam Chen** | `sam@ajaia-demo.dev` | `ajaia-demo-123` | Owns *Editor UX & Typography Spec*; has **Can edit** access on Alex's Launch Brief |
+| **Priya Patel** | `priya@ajaia-demo.dev` | `ajaia-demo-123` | Owns *Architecture Review Checklist*; has **View only** access on Alex's Launch Brief |
+| **Omar Farooq** | `omar@ajaia-demo.dev` | `ajaia-demo-123` | Starts with zero shared docs — ideal for testing new share grants & `403` access enforcement |
+
+---
+
+## Local Setup & Run Instructions
+
+### Prerequisites
+- **Node.js 20+** and **npm 10+**
+- A free **Supabase** project (or use the zero-config local file mode below)
+
+### Option A: Zero-Config Local Run (Fastest — No External Services Needed)
+
+If you want to run and test the full app locally in 30 seconds without provisioning Supabase:
+
+```bash
+git clone https://github.com/imgul/ajaia-doc-editor.git
+cd ajaia-doc-editor
+npm install
+DATA_BACKEND=local npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). When `DATA_BACKEND=local` is set, the server persists seeded users, documents, shares, and uploaded files under `.local-data/`.
+
+### Option B: Full Supabase Free-Tier Setup (Production Architecture)
+
+1. **Clone & install dependencies**
+   ```bash
+   git clone https://github.com/imgul/ajaia-doc-editor.git
+   cd ajaia-doc-editor
+   npm install
+   ```
+
+2. **Create a free Supabase project** at [https://supabase.com](https://supabase.com).
+
+3. **Apply database schema & storage bucket**
+   Open the **Supabase SQL Editor** for your project and run:
+   - [`supabase/migrations/001_initial_schema.sql`](./supabase/migrations/001_initial_schema.sql) — creates `users`, `documents`, `document_shares`, indexes, `updated_at` trigger, RLS lockdown, and the `document-uploads` Storage bucket.
+   - [`supabase/seed.sql`](./supabase/seed.sql) — inserts the 4 seeded accounts, sample rich-text documents, and sharing grants.
+
+4. **Configure environment variables**
+   Copy `.env.example` to `.env.local` and fill in your Supabase credentials (`Project Settings -> API`):
+   ```bash
+   cp .env.example .env.local
+   ```
+   Required variables in `.env.local`:
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+   SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
+   SESSION_SECRET=replace-with-any-32-char-random-secret
+   ```
+
+5. **Run the development server**
+   ```bash
+   npm run dev
+   ```
+   Visit [http://localhost:3000](http://localhost:3000).
+
+---
+
+## Automated Tests & Typecheck
+
+Run the Vitest suite (covers document CRUD, structured JSON persistence, title/payload validation, `owner`/`edit`/`view`/`none` sharing matrix, `.txt`/`.md` upload validation & Markdown conversion, and `scrypt`/HMAC session security):
+
+```bash
+npm test
+```
+
+Run TypeScript static checking and a production build check:
+
+```bash
+npm run lint
+npm run build
+```
+
+---
+
+## Deploying to Vercel
+
+1. Push the repository to GitHub and import it into [Vercel](https://vercel.com) (Hobby/Free tier).
+2. Add the environment variables from `.env.example` (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET`) in **Vercel Project Settings -> Environment Variables**.
+3. Deploy — Next.js App Router routes and static assets build automatically with zero paid add-ons.
