@@ -1,6 +1,5 @@
-import { NextResponse } from "next/server";
-import { getSessionUserIdFromCookies, toPublicUser } from "@/lib/auth";
-import { handleApiError } from "@/lib/api-helpers";
+import { getSessionUserIdFromCookies } from "@/lib/auth";
+import { handleApiError, jsonPrivate } from "@/lib/api-helpers";
 import { getDocumentStore } from "@/lib/store";
 
 export async function GET() {
@@ -11,15 +10,11 @@ export async function GET() {
       store.listPublicUsers(),
     ]);
 
-    let currentUser = null;
-    if (sessionUserId) {
-      const record = await store.getUserById(sessionUserId);
-      if (record) {
-        currentUser = toPublicUser(record);
-      }
-    }
+    const currentUser = sessionUserId
+      ? (users.find((u) => u.id === sessionUserId) ?? null)
+      : null;
 
-    return NextResponse.json({
+    return jsonPrivate({
       currentUser,
       users,
       backend: store.backendName,

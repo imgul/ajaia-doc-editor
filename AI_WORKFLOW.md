@@ -3,6 +3,7 @@
 ## 1. AI Tools Used
 
 - **Arena.ai Agent Mode:** Used as an interactive full-stack coding agent inside the repository workspace to scaffold the Next.js + TypeScript + TipTap + Supabase architecture, run database migrations, author unit and HTTP integration checks, and deploy to Vercel.
+- **Agent Skills (`skills.sh` / `.agents/skills/`):** Installed and applied 20 domain skills (`vercel-labs/agent-skills`, `supabase/agent-skills`, `emilkowalski/skills`, `pbakaus/impeccable`, `nextlevelbuilder/ui-ux-pro-max-skill`, and `trailofbits/skills`) to audit UI/UX polish, accessibility, React/Next.js waterfall & re-render performance, Postgres indexing/RLS, and constant-time cryptographic security.
 
 ---
 
@@ -17,9 +18,9 @@
 
 ## 3. AI-Generated Approaches Changed or Rejected (and Why)
 
-1. **Rejected redundant `@tiptap/extension-underline` registration on TipTap v3:**
-   - *Initial assumption:* Standard TipTap v2 snippets register `@tiptap/extension-underline` alongside `StarterKit`.
-   - *Why we changed it:* Inspecting the installed `@tiptap/starter-kit@3.35.1` extension list showed that TipTap v3 bundles `underline` inside `StarterKit` by default, and also defaults `shouldRerenderOnTransaction` to `false`. Registering `Underline` twice causes duplicate ProseMirror mark warnings, while omitting `shouldRerenderOnTransaction: true` leaves toolbar active states stale on selection changes. We configured `StarterKit` alone with `immediatelyRender: false` (SSR safety) and `shouldRerenderOnTransaction: true`.
+1. **Rejected redundant `@tiptap/extension-underline` registration & whole-canvas transaction re-renders on TipTap v3:**
+   - *Initial assumption:* Standard TipTap v2 snippets register `@tiptap/extension-underline` alongside `StarterKit` or force `shouldRerenderOnTransaction: true` on the root editor.
+   - *Why we changed it:* Inspecting `@tiptap/starter-kit@3.35.1` showed that TipTap v3 bundles `underline` inside `StarterKit` by default. Furthermore, setting `shouldRerenderOnTransaction: true` on the root editor re-renders `EditorContent` and re-serializes `editor.getJSON()` on every cursor movement. Following `vercel-react-best-practices`, we kept `shouldRerenderOnTransaction: false` on `useEditor`, isolated toolbar button active checks inside a `<FormattingToolbar>` using TipTap v3's `useEditorState` selector, and updated word/character counts only inside `onUpdate`.
 
 2. **Rejected client-side Supabase `anon` queries for mocked/seeded auth:**
    - *Initial assumption:* Querying `supabase.from('documents')` directly from React components using the public `anon` key is common boilerplate.
@@ -36,7 +37,7 @@
 
 ## 4. Verification of Correctness, UX Quality, and Reliability
 
-- **Automated Unit & Workflow Tests (`npm test`):** Verified 6 multi-step Vitest specifications covering document creation/renaming/reopening, rich-text JSON preservation, empty-title & malformed-JSON `400` validation, `owner`/`edit`/`view`/`none` access transitions and revocation, `.txt`/`.md` validation + conversion, and `scrypt`/HMAC session security.
+- **Automated Unit & Workflow Tests (`npm test`):** Verified 7 multi-step Vitest specifications covering document creation/renaming/reopening, rich-text JSON preservation, empty-title & malformed-JSON `400` validation, `owner`/`edit`/`view`/`none` access transitions and revocation, `.txt`/`.md` validation + conversion, constant-time `scrypt`/HMAC session security, exact email lookup (preventing wildcard matching), and `Origin`-based CSRF enforcement.
 - **Static Type & Production Build Checks (`npm run lint && npm run build`):** Confirmed zero TypeScript errors under `strict: true` and clean Next.js 16 production compilation.
 - **End-to-End HTTP + SSR Verification:** Ran scripted HTTP requests against the running Next.js server testing unauthenticated `401` responses, credential login cookies, `.pdf` rejection (`400`), `.md` upload (`201`), cross-user sharing (`view` role receiving `403` on `PATCH`), and SSR HTML output for owned, shared, and restricted (`403`) views.
 - **Live Cloud Verification:** Provisioned a dedicated Supabase project (`us-east-1`), applied SQL schema and seed migrations, deployed to Vercel (`iad1`), and verified external public reachability and live Supabase connectivity (`"backend": "supabase"`) on `https://ajaia-doc-editor-sepia.vercel.app`.

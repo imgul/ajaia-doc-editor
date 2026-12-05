@@ -1,6 +1,6 @@
 import React from "react";
 import { DashboardClient } from "@/components/DashboardClient";
-import { getSessionUserIdFromCookies, toPublicUser } from "@/lib/auth";
+import { getSessionUserIdFromCookies } from "@/lib/auth";
 import { getDocumentStore } from "@/lib/store";
 import type { DocumentSummary, PublicUser } from "@/lib/types";
 
@@ -8,21 +8,20 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const store = getDocumentStore();
-  const [sessionUserId, allUsers] = await Promise.all([
-    getSessionUserIdFromCookies(),
+  const sessionUserId = await getSessionUserIdFromCookies();
+
+  const [allUsers, candidateDocs] = await Promise.all([
     store.listPublicUsers(),
+    sessionUserId
+      ? store.listDocumentsForUser(sessionUserId)
+      : Promise.resolve<DocumentSummary[]>([]),
   ]);
 
-  let currentUser: PublicUser | null = null;
-  let documents: DocumentSummary[] = [];
+  const currentUser: PublicUser | null = sessionUserId
+    ? (allUsers.find((u) => u.id === sessionUserId) ?? null)
+    : null;
 
-  if (sessionUserId) {
-    const userRecord = await store.getUserById(sessionUserId);
-    if (userRecord) {
-      currentUser = toPublicUser(userRecord);
-      documents = await store.listDocumentsForUser(currentUser.id);
-    }
-  }
+  const documents = currentUser ? candidateDocs : [];
 
   return (
     <DashboardClient

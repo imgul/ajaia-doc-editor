@@ -38,14 +38,17 @@ import {
 
 const UPLOAD_BUCKET = "document-uploads";
 
-interface DbUserRow {
+interface DbPublicUserRow {
   id: string;
   email: string;
   name: string;
   role_title: string;
   avatar_color: string;
-  password_hash: string;
   created_at: string;
+}
+
+interface DbUserRow extends DbPublicUserRow {
+  password_hash: string;
 }
 
 interface DbDocumentRow {
@@ -95,14 +98,21 @@ export class SupabaseDocumentStore implements DocumentStore {
   async listPublicUsers(): Promise<PublicUser[]> {
     const { data, error } = await this.supabase
       .from("users")
-      .select("id, email, name, role_title, avatar_color, password_hash, created_at")
+      .select("id, email, name, role_title, avatar_color, created_at")
       .order("created_at", { ascending: true });
 
     if (error) {
       throw new StoreError(`Failed to load users: ${error.message}`, 500);
     }
 
-    return ((data ?? []) as DbUserRow[]).map((row) => toPublicUser(mapUserRow(row)));
+    return ((data ?? []) as DbPublicUserRow[]).map((row) => ({
+      id: row.id,
+      email: row.email,
+      name: row.name,
+      roleTitle: row.role_title,
+      avatarColor: row.avatar_color,
+      createdAt: row.created_at,
+    }));
   }
 
   async getUserById(userId: string): Promise<UserRecord | null> {
@@ -120,10 +130,12 @@ export class SupabaseDocumentStore implements DocumentStore {
 
   async getUserByEmail(email: string): Promise<UserRecord | null> {
     const normalized = email.trim().toLowerCase();
+    if (!normalized) return null;
+
     const { data, error } = await this.supabase
       .from("users")
       .select("id, email, name, role_title, avatar_color, password_hash, created_at")
-      .ilike("email", normalized)
+      .eq("email", normalized)
       .maybeSingle();
 
     if (error) {
@@ -214,7 +226,8 @@ export class SupabaseDocumentStore implements DocumentStore {
         .select(
           "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
         )
-        .eq("owner_id", userId),
+        .eq("owner_id", userId)
+        .order("updated_at", { ascending: false }),
       this.supabase
         .from("document_shares")
         .select("document_id")
@@ -269,40 +282,32 @@ export class SupabaseDocumentStore implements DocumentStore {
   }
 
   async getDocumentForUser(documentId: string, userId: string): Promise<DocumentDetail> {
-    const { data, error } = await this.supabase
-      .from("documents")
-      .select(
-        "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
-      )
-      .eq("id", documentId)
-      .maybeSingle();
-
-    if (error) {
-      // Invalid UUID format in Postgres returns code 22P02
-      if (error.code === "22P02") {
-        throw new StoreError("Document not found.", 404);
-      }
-      throw new StoreError(`Failed to fetch document: ${error.message}`, 500);
-    }
-    if (!data) {
-      throw new StoreError("Document not found.", 404);
-    }
-
-    const row = data as DbDocumentRow;
-    const [shareRows, usersMap] = await Promise.all([
-      this.fetchSharesForDocuments([row.id]),
+    const [docRes, shareRows, usersMap] = await Promise.all([
+      this.supabase
+        .from("documents")
+        .select(
+          "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
+        )
+        .eq("id", documentId)
+        .maybeSingle(),
+      this.fetchSharesForDocuments([documentId]).catch(() => [] as DbShareRow[]),
       this.fetchUsersMap(),
     ]);
 
-    return this.assembleDetail(row, userId, shareRows, usersMap);
+    if (docRes.error) {
+      if (docRes.error.code === "22P02") {
+        throw new StoreError("Document not found.", 404);
+      }
+      throw new StoreError(`Failed to fetch document: ${docRes.error.message}`, 500);
+    }
+    if (!docRes.data) {
+      throw new StoreError("Document not found.", 404);
+    }
+
+    return this.assembleDetail(docRes.data as DbDocumentRow, userId, shareRows, usersMap);
   }
 
   async createDocument(input: CreateDocumentInput): Promise<DocumentDetail> {
-    const owner = await this.getUserById(input.ownerId);
-    if (!owner) {
-      throw new StoreError("Authenticated owner account was not found.", 401);
-    }
-
     const titleCheck = validateDocumentTitle(input.title ?? "Untitled Document");
     if (!titleCheck.ok) {
       throw new StoreError(titleCheck.error, 400);
@@ -315,6 +320,12 @@ export class SupabaseDocumentStore implements DocumentStore {
         throw new StoreError(contentCheck.error, 400);
       }
       content = contentCheck.value;
+    }
+
+    const usersMap = await this.fetchUsersMap();
+    const owner = usersMap.get(input.ownerId);
+    if (!owner) {
+      throw new StoreError("Authenticated owner account was not found.", 401);
     }
 
     const { data, error } = await this.supabase
@@ -338,50 +349,10 @@ export class SupabaseDocumentStore implements DocumentStore {
       );
     }
 
-    const usersMap = await this.fetchUsersMap();
     return this.assembleDetail(data as DbDocumentRow, owner.id, [], usersMap);
   }
 
   async updateDocument(input: UpdateDocumentInput): Promise<DocumentDetail> {
-    const { data: existingData, error: fetchError } = await this.supabase
-      .from("documents")
-      .select(
-        "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
-      )
-      .eq("id", input.documentId)
-      .maybeSingle();
-
-    if (fetchError) {
-      if (fetchError.code === "22P02") {
-        throw new StoreError("Document not found.", 404);
-      }
-      throw new StoreError(`Failed to load document: ${fetchError.message}`, 500);
-    }
-    if (!existingData) {
-      throw new StoreError("Document not found.", 404);
-    }
-
-    const existing = existingData as DbDocumentRow;
-    const shareRows = await this.fetchSharesForDocuments([existing.id]);
-    const role = resolveDocumentAccess(
-      input.actorUserId,
-      existing.owner_id,
-      shareRows.map((s) => ({
-        sharedWithUserId: s.shared_with_user_id,
-        permission: s.permission,
-      }))
-    );
-
-    if (!canReadDocument(role)) {
-      throw new StoreError("You do not have permission to access this document.", 403);
-    }
-    if (!canEditDocument(role)) {
-      throw new StoreError(
-        "You have view-only access to this document and cannot save changes.",
-        403
-      );
-    }
-
     if (input.title === undefined && input.content === undefined) {
       throw new StoreError("Provide a title or content update.", 400);
     }
@@ -406,6 +377,48 @@ export class SupabaseDocumentStore implements DocumentStore {
       patch.content = contentCheck.value;
     }
 
+    const [docRes, shareRows, usersMap] = await Promise.all([
+      this.supabase
+        .from("documents")
+        .select(
+          "id, title, content, owner_id, source_file_name, source_file_path, created_at, updated_at"
+        )
+        .eq("id", input.documentId)
+        .maybeSingle(),
+      this.fetchSharesForDocuments([input.documentId]).catch(() => [] as DbShareRow[]),
+      this.fetchUsersMap(),
+    ]);
+
+    if (docRes.error) {
+      if (docRes.error.code === "22P02") {
+        throw new StoreError("Document not found.", 404);
+      }
+      throw new StoreError(`Failed to load document: ${docRes.error.message}`, 500);
+    }
+    if (!docRes.data) {
+      throw new StoreError("Document not found.", 404);
+    }
+
+    const existing = docRes.data as DbDocumentRow;
+    const role = resolveDocumentAccess(
+      input.actorUserId,
+      existing.owner_id,
+      shareRows.map((s) => ({
+        sharedWithUserId: s.shared_with_user_id,
+        permission: s.permission,
+      }))
+    );
+
+    if (!canReadDocument(role)) {
+      throw new StoreError("You do not have permission to access this document.", 403);
+    }
+    if (!canEditDocument(role)) {
+      throw new StoreError(
+        "You have view-only access to this document and cannot save changes.",
+        403
+      );
+    }
+
     const { data: updatedData, error: updateError } = await this.supabase
       .from("documents")
       .update(patch)
@@ -422,7 +435,6 @@ export class SupabaseDocumentStore implements DocumentStore {
       );
     }
 
-    const usersMap = await this.fetchUsersMap();
     return this.assembleDetail(
       updatedData as DbDocumentRow,
       input.actorUserId,

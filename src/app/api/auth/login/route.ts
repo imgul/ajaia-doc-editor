@@ -3,13 +3,19 @@ import {
   createSessionToken,
   getSessionCookieOptions,
   toPublicUser,
-  verifyPassword,
+  verifyPasswordTimingSafe,
 } from "@/lib/auth";
-import { handleApiError } from "@/lib/api-helpers";
+import {
+  assertSameOrigin,
+  handleApiError,
+  PRIVATE_NO_STORE_HEADERS,
+} from "@/lib/api-helpers";
 import { getDocumentStore, StoreError } from "@/lib/store";
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
+
     const body = (await request.json().catch(() => null)) as {
       email?: string;
       password?: string;
@@ -37,16 +43,22 @@ export async function POST(request: Request) {
       }
 
       const candidate = await store.getUserByEmail(email);
-      if (!candidate || !verifyPassword(password, candidate.passwordHash)) {
+      if (
+        !verifyPasswordTimingSafe(password, candidate?.passwordHash) ||
+        !candidate
+      ) {
         throw new StoreError("Invalid email or password.", 401);
       }
       authenticatedUser = candidate;
     }
 
     const token = createSessionToken(authenticatedUser.id);
-    const response = NextResponse.json({
-      user: toPublicUser(authenticatedUser),
-    });
+    const response = NextResponse.json(
+      {
+        user: toPublicUser(authenticatedUser),
+      },
+      { headers: PRIVATE_NO_STORE_HEADERS }
+    );
 
     response.cookies.set({
       ...getSessionCookieOptions(),

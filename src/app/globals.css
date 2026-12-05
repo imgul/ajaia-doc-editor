@@ -2,6 +2,18 @@
 
 :root {
   color-scheme: light;
+  --ease-out-quart: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-quart: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior-y: none;
+  }
 }
 
 body {
@@ -18,15 +30,113 @@ body {
     Arial,
     sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Themed browser surfaces (selection, caret, tabular numerals) */
+::selection {
+  background-color: #e0e7ff;
+  color: #1e1b4b;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Mobile-native control ergonomics */
+button,
+[role="button"],
+[role="tab"] {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+a {
+  touch-action: manipulation;
+}
+
+/* Prevent iOS Safari viewport auto-zoom on input focus without disabling pinch-zoom */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Tactile press & compositor-friendly transitions (never transition: all) */
+.pressable {
+  transition:
+    transform 140ms var(--ease-out-quart),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.pressable:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* Origin-aware popover & centered modal entrances */
+@keyframes modal-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes popover-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-modal-in {
+  animation: modal-enter 180ms var(--ease-out-quart) both;
+}
+
+.animate-popover-in {
+  transform-origin: top right;
+  animation: popover-enter 150ms var(--ease-out-quart) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .pressable:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 /* TipTap Document Canvas Typography */
 .tiptap-editor .ProseMirror {
   min-height: 540px;
+  max-width: 72ch;
+  margin-inline: auto;
   outline: none;
+  caret-color: #4f46e5;
   font-size: 1.025rem;
   line-height: 1.75;
   color: #1e293b;
+  overflow-wrap: break-word;
 }
 
 .tiptap-editor .ProseMirror > * + * {
@@ -37,9 +147,10 @@ body {
   font-size: 2rem;
   line-height: 1.25;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
   color: #0f172a;
-  margin-top: 1.5rem;
+  margin-top: 1.6rem;
   margin-bottom: 0.65rem;
 }
 
@@ -51,9 +162,10 @@ body {
   font-size: 1.45rem;
   line-height: 1.35;
   font-weight: 650;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
   color: #0f172a;
-  margin-top: 1.35rem;
+  margin-top: 1.4rem;
   margin-bottom: 0.5rem;
 }
 
@@ -61,8 +173,10 @@ body {
   font-size: 1.2rem;
   line-height: 1.4;
   font-weight: 600;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
   color: #1e293b;
-  margin-top: 1.15rem;
+  margin-top: 1.2rem;
   margin-bottom: 0.4rem;
 }
 
@@ -82,6 +196,7 @@ body {
 .tiptap-editor .ProseMirror u {
   text-decoration: underline;
   text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
 }
 
 .tiptap-editor .ProseMirror ul {
@@ -114,7 +229,7 @@ body {
 .tiptap-editor .ProseMirror p.is-editor-empty:first-child::before {
   content: attr(data-placeholder);
   float: left;
-  color: #94a3b8;
+  color: #64748b;
   pointer-events: none;
   height: 0;
 }

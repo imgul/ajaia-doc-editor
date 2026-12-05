@@ -1,5 +1,9 @@
-import { NextResponse } from "next/server";
-import { handleApiError, requireAuthenticatedUser } from "@/lib/api-helpers";
+import {
+  assertSameOrigin,
+  handleApiError,
+  jsonPrivate,
+  requireAuthenticatedUser,
+} from "@/lib/api-helpers";
 import { importedFileToTipTap } from "@/lib/markdown-to-tiptap";
 import { StoreError } from "@/lib/store";
 import {
@@ -10,6 +14,7 @@ import {
 
 export async function POST(request: Request) {
   try {
+    assertSameOrigin(request);
     const { user, store } = await requireAuthenticatedUser();
 
     const formData = await request.formData().catch(() => null);
@@ -61,6 +66,11 @@ export async function POST(request: Request) {
       resolvedTitle = customCheck.value;
     }
 
+    const structuredContent = importedFileToTipTap(
+      decodedText,
+      fileCheck.value.extension
+    );
+
     const storagePath = await store.uploadRawFile({
       ownerId: user.id,
       fileName: fileCheck.value.cleanFileName,
@@ -68,11 +78,6 @@ export async function POST(request: Request) {
       contentType:
         fileCheck.value.extension === ".md" ? "text/markdown" : "text/plain",
     });
-
-    const structuredContent = importedFileToTipTap(
-      decodedText,
-      fileCheck.value.extension
-    );
 
     const document = await store.createDocument({
       ownerId: user.id,
@@ -82,7 +87,7 @@ export async function POST(request: Request) {
       sourceFilePath: storagePath,
     });
 
-    return NextResponse.json({ document }, { status: 201 });
+    return jsonPrivate({ document }, 201);
   } catch (err) {
     return handleApiError(err);
   }

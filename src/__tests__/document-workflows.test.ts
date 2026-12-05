@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { assertSameOrigin } from "@/lib/api-helpers";
 import {
   createSessionToken,
   verifyPassword,
+  verifyPasswordTimingSafe,
   verifySessionToken,
 } from "@/lib/auth";
 import {
@@ -280,10 +282,17 @@ describe("Ajaia Docs — Core Document, Upload, Auth & Sharing Workflows", () =>
     });
   });
 
-  describe("4. Seeded authentication & HMAC session cookies", () => {
+  describe("4. Seeded authentication, constant-time checks & CSRF hardening", () => {
     it("verifies seeded scrypt passwords and rejects tampered or expired session tokens", () => {
       expect(verifyPassword(DEMO_PASSWORD, alex.passwordHash)).toBe(true);
       expect(verifyPassword("wrong-password", alex.passwordHash)).toBe(false);
+      expect(verifyPassword("x".repeat(512), alex.passwordHash)).toBe(false);
+
+      // Equalized timing wrapper rejects unknown users (null hash) even if password matches dummy
+      expect(verifyPasswordTimingSafe(DEMO_PASSWORD, alex.passwordHash)).toBe(
+        true
+      );
+      expect(verifyPasswordTimingSafe(DEMO_PASSWORD, null)).toBe(false);
 
       const now = 1_796_467_000_000;
       const validToken = createSessionToken(alex.id, now);
@@ -295,6 +304,34 @@ describe("Ajaia Docs — Core Document, Upload, Auth & Sharing Workflows", () =>
       // Expired token (> 7 days later) must fail
       const eightDaysMs = 8 * 24 * 60 * 60 * 1000;
       expect(verifySessionToken(validToken, now + eightDaysMs)).toBeNull();
+    });
+
+    it("enforces exact email matching without wildcard matching and blocks cross-origin mutations", async () => {
+      const store = new InMemoryDocumentStore();
+      expect(await store.getUserByEmail("%@ajaia-demo.dev")).toBeNull();
+      expect(await store.getUserByEmail("  ALEX@ajaia-demo.dev ")).not.toBeNull();
+
+      // Same-origin request passes
+      const sameOriginReq = new Request("https://ajaia-doc-editor-sepia.vercel.app/api/documents", {
+        method: "POST",
+        headers: {
+          origin: "https://ajaia-doc-editor-sepia.vercel.app",
+          host: "ajaia-doc-editor-sepia.vercel.app",
+        },
+      });
+      expect(() => assertSameOrigin(sameOriginReq)).not.toThrow();
+
+      // Cross-origin forged request is blocked with 403
+      const forgedReq = new Request("https://ajaia-doc-editor-sepia.vercel.app/api/documents", {
+        method: "POST",
+        headers: {
+          origin: "https://attacker.example",
+          host: "ajaia-doc-editor-sepia.vercel.app",
+        },
+      });
+      expect(() => assertSameOrigin(forgedReq)).toThrowError(
+        /Cross-origin state mutation blocked/
+      );
     });
   });
 });

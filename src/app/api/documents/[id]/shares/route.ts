@@ -1,5 +1,9 @@
-import { NextResponse } from "next/server";
-import { handleApiError, requireAuthenticatedUser } from "@/lib/api-helpers";
+import {
+  assertSameOrigin,
+  handleApiError,
+  jsonPrivate,
+  requireAuthenticatedUser,
+} from "@/lib/api-helpers";
 import { StoreError } from "@/lib/store";
 import type { SharePermission } from "@/lib/types";
 
@@ -9,15 +13,17 @@ interface RouteContext {
 
 export async function POST(request: Request, context: RouteContext) {
   try {
+    assertSameOrigin(request);
     const { id } = await context.params;
-    const { user, store } = await requireAuthenticatedUser();
-
-    const body = (await request.json().catch(() => null)) as {
-      target?: string;
-      email?: string;
-      userId?: string;
-      permission?: SharePermission;
-    } | null;
+    const [{ user, store }, body] = await Promise.all([
+      requireAuthenticatedUser(),
+      request.json().catch(() => null) as Promise<{
+        target?: string;
+        email?: string;
+        userId?: string;
+        permission?: SharePermission;
+      } | null>,
+    ]);
 
     if (!body) {
       throw new StoreError("Invalid share request payload.", 400);
@@ -32,7 +38,7 @@ export async function POST(request: Request, context: RouteContext) {
     });
 
     const document = await store.getDocumentForUser(id, user.id);
-    return NextResponse.json({ share, document }, { status: 201 });
+    return jsonPrivate({ share, document }, 201);
   } catch (err) {
     return handleApiError(err);
   }
@@ -40,6 +46,7 @@ export async function POST(request: Request, context: RouteContext) {
 
 export async function DELETE(request: Request, context: RouteContext) {
   try {
+    assertSameOrigin(request);
     const { id } = await context.params;
     const { user, store } = await requireAuthenticatedUser();
 
@@ -64,7 +71,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     });
 
     const document = await store.getDocumentForUser(id, user.id);
-    return NextResponse.json({ ok: true, document });
+    return jsonPrivate({ ok: true, document });
   } catch (err) {
     return handleApiError(err);
   }
