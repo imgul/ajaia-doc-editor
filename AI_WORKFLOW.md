@@ -3,7 +3,7 @@
 ## 1. AI Tools Used
 
 - **Arena.ai Agent Mode:** Used as an interactive full-stack coding agent inside the repository workspace to scaffold the Next.js + TypeScript + TipTap + Supabase architecture, run database migrations, author unit and HTTP integration checks, and deploy to Vercel.
-- **Agent Skills (`skills.sh` / `.agents/skills/`):** Installed and applied 20 domain skills (`vercel-labs/agent-skills`, `supabase/agent-skills`, `emilkowalski/skills`, `pbakaus/impeccable`, `nextlevelbuilder/ui-ux-pro-max-skill`, and `trailofbits/skills`) to audit UI/UX polish, accessibility, React/Next.js waterfall & re-render performance, Postgres indexing/RLS, and constant-time cryptographic security.
+- **Agent Skills (`skills.sh` / `.agents/skills/`):** Installed and applied 21 domain skills (`heydamir/unslop`, `pbakaus/impeccable`, `emilkowalski/skills`, `vercel-labs/agent-skills`, `supabase/agent-skills`, `nextlevelbuilder/ui-ux-pro-max-skill`, and `trailofbits/skills`) to audit UI/UX visual craft, monochrome iconography, accessibility, React/Next.js waterfall & re-render performance, Postgres indexing/RLS, and constant-time cryptographic security.
 
 ---
 
@@ -33,11 +33,14 @@
 4. **Expanded Storage MIME allowlist for cross-OS `.md` uploads:**
    - *Why we changed it:* Many Windows and Linux browsers send `application/octet-stream` for `.md` files because `.md` lacks an OS-registered MIME type. Restricting the Supabase Storage bucket solely to `text/markdown` causes false upload failures. We allowed `application/octet-stream` at the bucket layer while enforcing `.txt`/`.md` extension checks, 2 MB size caps, non-empty text checks, and binary null-byte rejection in `POST /api/documents/upload`.
 
+5. **Replaced multi-hue icon badges & gradient-like accents with a restrained Graphite & Paper monochrome system (`heydamir/unslop`):**
+   - *Why we changed it:* Colorful icon tiles (`indigo`/`emerald`/`amber`/`rose` badges) and heavy card treatments competed visually with document prose. Applying `unslop` and `impeccable/quieter`, we standardized on a neutral Graphite & Paper palette (`#fafafa` background, `#ffffff` surfaces, `#171717` primary ink), uniform mono-color `lucide-react` icons at `strokeWidth={1.5}`, and a 3-pane editor workspace featuring toggle-able Left **Table of Contents** (live `H1`/`H2`/`H3` outline) and Right **Comments** ("Coming soon") side panels that collapse cleanly for spacious writing.
+
 ---
 
 ## 4. Verification of Correctness, UX Quality, and Reliability
 
-- **Automated Unit & Workflow Tests (`npm test`):** Verified 7 multi-step Vitest specifications covering document creation/renaming/reopening, rich-text JSON preservation, empty-title & malformed-JSON `400` validation, `owner`/`edit`/`view`/`none` access transitions and revocation, `.txt`/`.md` validation + conversion, constant-time `scrypt`/HMAC session security, exact email lookup (preventing wildcard matching), and `Origin`-based CSRF enforcement.
+- **Automated Unit & Workflow Tests (`npm test`):** Verified 8 multi-step Vitest specifications covering document creation/renaming/reopening, rich-text JSON preservation, empty-title & malformed-JSON `400` validation, `owner`/`edit`/`view`/`none` access transitions and revocation, `.txt`/`.md` validation + conversion, constant-time `scrypt`/HMAC session security, exact email lookup (preventing wildcard matching), `Origin`-based CSRF enforcement, and live Table of Contents heading outline extraction.
 - **Static Type & Production Build Checks (`npm run lint && npm run build`):** Confirmed zero TypeScript errors under `strict: true` and clean Next.js 16 production compilation.
 - **End-to-End HTTP + SSR Verification:** Ran scripted HTTP requests against the running Next.js server testing unauthenticated `401` responses, credential login cookies, `.pdf` rejection (`400`), `.md` upload (`201`), cross-user sharing (`view` role receiving `403` on `PATCH`), and SSR HTML output for owned, shared, and restricted (`403`) views.
 - **Live Cloud Verification:** Provisioned a dedicated Supabase project (`us-east-1`), applied SQL schema and seed migrations, deployed to Vercel (`iad1`), and verified external public reachability and live Supabase connectivity (`"backend": "supabase"`) on `https://ajaia-doc-editor-sepia.vercel.app`.

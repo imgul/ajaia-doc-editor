@@ -12,17 +12,16 @@ import React, {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  Clock,
-  Crown,
   Eye,
-  FilePlus2,
   FileText,
-  FileUp,
   FolderOpen,
-  Pencil,
+  PenLine,
+  Plus,
   Search,
-  Share2,
   Trash2,
+  Upload,
+  User,
+  Users,
   X,
 } from "lucide-react";
 import type {
@@ -68,25 +67,37 @@ const DocumentCard = memo(function DocumentCard({
   return (
     <article
       data-testid={`doc-card-${doc.id}`}
-      className="group relative flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-indigo-300"
+      className="group relative flex flex-col justify-between rounded-xl border border-zinc-200/80 bg-white p-5 transition-colors hover:border-zinc-300"
     >
       <div>
-        <div className="flex items-start justify-between gap-2.5">
-          {/* Ownership vs Shared Badge */}
+        <div className="flex items-center justify-between gap-2">
+          {/* Quiet Monochrome Access Tag */}
           {doc.isOwner ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
-              <Crown className="h-3 w-3" aria-hidden="true" />
-              Owned by me
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-700">
+              <User
+                className="h-3 w-3 text-zinc-500"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              Owner
             </span>
           ) : doc.accessRole === "edit" ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200/70">
-              <Pencil className="h-3 w-3" aria-hidden="true" />
-              Shared · Can edit
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-700">
+              <PenLine
+                className="h-3 w-3 text-zinc-500"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              Shared · Edit
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200/70">
-              <Eye className="h-3 w-3" aria-hidden="true" />
-              Shared · View only
+            <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200/80 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-600">
+              <Eye
+                className="h-3 w-3 text-zinc-500"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              Shared · View
             </span>
           )}
 
@@ -101,56 +112,59 @@ const DocumentCard = memo(function DocumentCard({
               }}
               title={`Delete ${doc.title}`}
               aria-label={`Delete ${doc.title}`}
-              className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:outline-none"
+              className="pressable -mr-1 rounded-md p-1.5 text-zinc-400 opacity-80 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
             >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <Trash2
+                className="h-3.5 w-3.5"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
             </button>
           ) : null}
         </div>
 
         <Link
           href={`/documents/${doc.id}`}
-          className="mt-3 block rounded-lg focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+          className="mt-3 block rounded-md focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
         >
-          <h3 className="line-clamp-1 text-base font-bold text-slate-900 transition-colors group-hover:text-indigo-600">
+          <h3 className="line-clamp-1 text-[15px] font-medium tracking-tight text-zinc-900 group-hover:text-zinc-950">
             {doc.title}
           </h3>
-          <p className="mt-1.5 line-clamp-2 min-h-[2.5rem] text-sm leading-relaxed text-slate-600">
+          <p className="mt-1.5 line-clamp-2 min-h-[2.5rem] text-[13px] leading-relaxed text-zinc-500">
             {doc.snippet}
           </p>
         </Link>
 
         {doc.sourceFileName ? (
-          <div className="mt-2.5">
-            <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+          <div className="mt-3">
+            <span className="font-mono-meta inline-flex max-w-full items-center gap-1.5 rounded border border-zinc-200/70 bg-[#fafafa] px-2 py-0.5 text-[11px] text-zinc-500">
               <FileText
-                className="h-3 w-3 shrink-0 text-slate-400"
+                className="h-3 w-3 shrink-0 text-zinc-400"
+                strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <span className="truncate">
-                Imported from {doc.sourceFileName}
-              </span>
+              <span className="truncate">{doc.sourceFileName}</span>
             </span>
           </div>
         ) : null}
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5 text-xs text-slate-500">
+      <div className="mt-4 flex items-center justify-between gap-2 border-t border-zinc-100 pt-3.5 text-xs text-zinc-500">
         <div className="flex min-w-0 items-center gap-2">
-          <UserAvatar
-            name={doc.owner.name}
-            color={doc.owner.avatarColor}
-            size="xs"
-          />
-          <span className="truncate">
+          <UserAvatar name={doc.owner.name} size="xs" />
+          <span className="truncate text-zinc-600">
             {doc.isOwner ? "You" : doc.owner.name}
           </span>
           {doc.shares.length > 0 ? (
             <span
-              className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600"
+              className="tabular-nums inline-flex shrink-0 items-center gap-1 rounded border border-zinc-200/80 bg-zinc-50 px-1.5 py-0.5 text-[11px] text-zinc-600"
               title={`Shared with ${doc.shares.map((s) => s.user.name).join(", ")}`}
             >
-              <Share2 className="h-2.5 w-2.5" aria-hidden="true" />
+              <Users
+                className="h-3 w-3 text-zinc-400"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
               {doc.shares.length}
             </span>
           ) : null}
@@ -158,9 +172,8 @@ const DocumentCard = memo(function DocumentCard({
 
         <time
           dateTime={doc.updatedAt}
-          className="tabular-nums inline-flex shrink-0 items-center gap-1 text-slate-500"
+          className="font-mono-meta tabular-nums shrink-0 text-[11px] text-zinc-400"
         >
-          <Clock className="h-3 w-3" aria-hidden="true" />
           {formatUpdatedDate(doc.updatedAt)}
         </time>
       </div>
@@ -273,7 +286,9 @@ export function DashboardClient({
       }
       router.push(`/documents/${data.document.id}`);
     } catch {
-      setActionError("Network error while creating document. Check your connection and retry.");
+      setActionError(
+        "Network error while creating document. Check your connection and retry."
+      );
     } finally {
       setCreatingDoc(false);
     }
@@ -342,7 +357,7 @@ export function DashboardClient({
   const sharedFiltered = filteredDocs.filter((d) => !d.isOwner);
 
   return (
-    <div className="min-h-dvh bg-slate-50">
+    <div className="min-h-dvh bg-[#fafafa]">
       <AccountSwitcherBar
         currentUser={currentUser}
         allUsers={allUsers}
@@ -350,64 +365,63 @@ export function DashboardClient({
         onLogout={handleLogout}
       />
 
-      <main id="main-content" className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        {/* Quick Start Action Cards */}
-        <section aria-labelledby="workspace-heading">
-          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+      <main
+        id="main-content"
+        className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-10"
+      >
+        {/* Editorial Workspace Header + Primary Actions */}
+        <section
+          aria-labelledby="workspace-heading"
+          className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"
+        >
+          <div>
             <h1
               id="workspace-heading"
-              className="text-xl font-bold tracking-tight text-slate-900"
+              className="text-2xl font-medium tracking-tight text-zinc-900"
             >
-              Documents Workspace
+              Documents
             </h1>
-            <span className="text-xs text-slate-600">
+            <p className="mt-1 text-sm text-zinc-500">
               Signed in as{" "}
-              <strong className="font-semibold text-slate-900">
+              <span className="font-medium text-zinc-800">
                 {currentUser.name}
-              </strong>
-            </span>
+              </span>{" "}
+              ·{" "}
+              <span className="tabular-nums">
+                {documents.length}{" "}
+                {documents.length === 1 ? "document" : "documents"}
+              </span>
+            </p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setUploadModalOpen(true)}
+              data-testid="open-upload-modal-button"
+              className="pressable inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-200/90 bg-white px-3.5 text-sm font-medium text-zinc-800 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
+            >
+              <Upload
+                className="h-4 w-4 text-zinc-600"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span>Import .txt / .md</span>
+            </button>
+
             <button
               type="button"
               disabled={creatingDoc}
               onClick={handleCreateBlankDocument}
               data-testid="create-blank-doc-button"
-              className="pressable group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 text-left hover:border-indigo-400 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none disabled:opacity-60"
+              className="pressable inline-flex h-9 items-center gap-2 rounded-lg bg-zinc-900 px-3.5 text-sm font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs transition-transform duration-150 group-hover:scale-105">
-                <FilePlus2 className="h-6 w-6" aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="text-base font-bold text-slate-900 transition-colors group-hover:text-indigo-600">
-                  {creatingDoc ? "Creating Document…" : "New Blank Document"}
-                </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                  Open the rich-text editor with headings, bold, italic,
-                  underline, and lists.
-                </p>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setUploadModalOpen(true)}
-              data-testid="open-upload-modal-button"
-              className="pressable group flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 text-left hover:border-indigo-400 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
-            >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs transition-transform duration-150 group-hover:scale-105">
-                <FileUp className="h-6 w-6" aria-hidden="true" />
-              </span>
-              <div>
-                <h2 className="text-base font-bold text-slate-900 transition-colors group-hover:text-indigo-600">
-                  Import File (.txt or .md)
-                </h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                  Upload a plain-text or Markdown file (max 2&nbsp;MB) to create
-                  an editable document.
-                </p>
-              </div>
+              <Plus
+                className="h-4 w-4"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span>{creatingDoc ? "Creating…" : "New document"}</span>
             </button>
           </div>
         </section>
@@ -416,7 +430,7 @@ export function DashboardClient({
           {actionError ? (
             <div
               role="alert"
-              className="mt-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+              className="mt-5 rounded-lg border border-red-200 bg-red-50/70 px-4 py-2.5 text-sm text-red-700"
             >
               {actionError}
             </div>
@@ -424,10 +438,10 @@ export function DashboardClient({
         </div>
 
         {/* Filter Tabs + Search */}
-        <section className="mt-9" aria-label="Document list">
-          <div className="flex flex-col justify-between gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center">
+        <section className="mt-8" aria-label="Document list">
+          <div className="flex flex-col justify-between gap-3 border-b border-zinc-200/80 pb-4 sm:flex-row sm:items-center">
             <div
-              className="tabular-nums flex flex-wrap items-center gap-1.5"
+              className="tabular-nums flex flex-wrap items-center gap-1"
               role="tablist"
               aria-label="Filter documents by ownership"
             >
@@ -436,13 +450,13 @@ export function DashboardClient({
                 role="tab"
                 aria-selected={activeTab === "all"}
                 onClick={() => setActiveTab("all")}
-                className={`pressable rounded-xl px-3.5 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none ${
+                className={`pressable h-8 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
                   activeTab === "all"
-                    ? "bg-slate-900 text-white shadow-2xs"
-                    : "text-slate-600 hover:bg-slate-200/60"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900"
                 }`}
               >
-                All Documents ({documents.length})
+                All ({documents.length})
               </button>
               <button
                 type="button"
@@ -450,14 +464,13 @@ export function DashboardClient({
                 aria-selected={activeTab === "owned"}
                 onClick={() => setActiveTab("owned")}
                 data-testid="tab-owned"
-                className={`pressable inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none ${
+                className={`pressable inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
                   activeTab === "owned"
-                    ? "bg-indigo-600 text-white shadow-2xs"
-                    : "text-slate-600 hover:bg-slate-200/60"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900"
                 }`}
               >
-                <Crown className="h-3.5 w-3.5" aria-hidden="true" />
-                Owned by Me ({ownedCount})
+                Owned ({ownedCount})
               </button>
               <button
                 type="button"
@@ -465,20 +478,20 @@ export function DashboardClient({
                 aria-selected={activeTab === "shared"}
                 onClick={() => setActiveTab("shared")}
                 data-testid="tab-shared"
-                className={`pressable inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none ${
+                className={`pressable inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
                   activeTab === "shared"
-                    ? "bg-emerald-600 text-white shadow-2xs"
-                    : "text-slate-600 hover:bg-slate-200/60"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900"
                 }`}
               >
-                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Shared with Me ({sharedCount})
+                Shared ({sharedCount})
               </button>
             </div>
 
-            <div className="relative w-full sm:w-76">
+            <div className="relative w-full sm:w-72">
               <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-400"
+                strokeWidth={1.5}
                 aria-hidden="true"
               />
               <input
@@ -489,8 +502,8 @@ export function DashboardClient({
                 aria-label="Search documents by title, content, or owner"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search title, content, owner…"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-14 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/25 focus-visible:outline-none"
+                placeholder="Search documents…"
+                className="h-9 w-full rounded-lg border border-zinc-200/90 bg-white pr-14 pl-9 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900/15 focus-visible:outline-none"
               />
               {searchQuery ? (
                 <button
@@ -500,14 +513,18 @@ export function DashboardClient({
                     searchInputRef.current?.focus();
                   }}
                   aria-label="Clear search query"
-                  className="pressable absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+                  className="pressable absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <X
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
                 </button>
               ) : (
                 <kbd
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 sm:inline-block"
+                  className="font-mono-meta pointer-events-none absolute top-1/2 right-2.5 hidden -translate-y-1/2 rounded border border-zinc-200/80 bg-zinc-50 px-1.5 py-0.5 text-[10px] text-zinc-400 sm:inline-block"
                 >
                   ⌘K
                 </kbd>
@@ -516,33 +533,30 @@ export function DashboardClient({
           </div>
 
           {filteredDocs.length === 0 ? (
-            <div className="mt-10 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
+            <div className="mt-10 flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-white px-6 py-14 text-center">
               <FolderOpen
-                className="h-10 w-10 text-slate-300"
+                className="h-7 w-7 text-zinc-400"
+                strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <h3 className="mt-3 text-base font-bold text-slate-900">
-                No Matching Documents
+              <h3 className="mt-3 text-sm font-medium text-zinc-900">
+                No matching documents
               </h3>
-              <p className="mt-1 max-w-md text-sm leading-relaxed text-slate-600">
+              <p className="mt-1 max-w-md text-xs leading-relaxed text-zinc-500">
                 {searchQuery.trim()
                   ? `No documents match “${searchQuery.trim()}”. Clear the search filter or create a new document.`
                   : activeTab === "shared"
-                    ? "No documents have been shared with this account yet. Switch to another account in the top bar and share a document with this user to test."
-                    : "Create a new blank document or import a .txt / .md file above to get started."}
+                    ? "No documents have been shared with this account yet. Switch accounts in the header and share a document with this user to test."
+                    : "Create a new document or import a .txt or .md file above to get started."}
               </p>
             </div>
           ) : activeTab === "all" ? (
-            <div className="mt-6 space-y-8">
+            <div className="mt-6 space-y-9">
               {ownedFiltered.length > 0 ? (
                 <div data-testid="owned-documents-section">
-                  <div className="mb-3 flex items-center gap-2">
-                    <Crown
-                      className="h-4 w-4 text-indigo-600"
-                      aria-hidden="true"
-                    />
-                    <h2 className="tabular-nums text-sm font-bold text-slate-800">
-                      Owned by Me ({ownedFiltered.length})
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="tabular-nums text-xs font-medium text-zinc-500">
+                      Owned by me ({ownedFiltered.length})
                     </h2>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -560,13 +574,9 @@ export function DashboardClient({
 
               {sharedFiltered.length > 0 ? (
                 <div data-testid="shared-documents-section">
-                  <div className="mb-3 flex items-center gap-2">
-                    <Share2
-                      className="h-4 w-4 text-emerald-600"
-                      aria-hidden="true"
-                    />
-                    <h2 className="tabular-nums text-sm font-bold text-slate-800">
-                      Shared with Me ({sharedFiltered.length})
+                  <div className="mb-3 flex items-center justify-between">
+                    <h2 className="tabular-nums text-xs font-medium text-zinc-500">
+                      Shared with me ({sharedFiltered.length})
                     </h2>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

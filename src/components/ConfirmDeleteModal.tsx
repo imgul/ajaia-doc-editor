@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { AlertTriangle, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 
 interface ConfirmDeleteModalProps {
   open: boolean;
@@ -33,7 +33,7 @@ export function ConfirmDeleteModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-slate-900/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-950/35 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-delete-title"
@@ -44,29 +44,32 @@ export function ConfirmDeleteModal({
         }
       }}
     >
-      <div className="animate-modal-in w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <div className="animate-modal-in w-full max-w-md rounded-2xl border border-zinc-200/90 bg-white p-6 shadow-[0_8px_24px_rgba(0,0,0,0.08)]">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-              <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-zinc-50 text-zinc-700">
+              <Trash2
+                className="h-4 w-4"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
             </span>
             <div>
               <h2
                 id="confirm-delete-title"
-                className="text-base font-bold text-slate-900"
+                className="text-base font-medium text-zinc-900"
               >
-                Delete Document?
+                Delete document
               </h2>
               <p
                 id="confirm-delete-desc"
-                className="mt-1 text-sm leading-relaxed text-slate-600"
+                className="mt-1 text-sm leading-relaxed text-zinc-600"
               >
                 Permanently delete{" "}
-                <strong className="font-semibold text-slate-900">
+                <strong className="font-medium text-zinc-900">
                   &ldquo;{documentTitle}&rdquo;
                 </strong>
-                ? Collaborators will immediately lose access, and this action
-                cannot be undone.
+                ? Collaborators will lose access immediately.
               </p>
             </div>
           </div>
@@ -75,18 +78,18 @@ export function ConfirmDeleteModal({
             disabled={busy}
             onClick={onCancel}
             aria-label="Close delete confirmation"
-            className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+            className="pressable rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
           >
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="mt-6 flex items-center justify-end gap-2.5">
+        <div className="mt-6 flex items-center justify-end gap-2">
           <button
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="pressable rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none disabled:opacity-50"
+            className="pressable h-9 rounded-lg border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none disabled:opacity-50"
           >
             Cancel
           </button>
@@ -95,9 +98,9 @@ export function ConfirmDeleteModal({
             disabled={busy}
             onClick={onConfirm}
             data-testid="confirm-delete-button"
-            className="pressable rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-2xs hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+            className="pressable h-9 rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
           >
-            {busy ? "Deleting…" : "Delete Document"}
+            {busy ? "Deleting…" : "Delete"}
           </button>
         </div>
       </div>

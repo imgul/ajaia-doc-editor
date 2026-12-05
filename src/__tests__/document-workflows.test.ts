@@ -14,6 +14,7 @@ import {
 import { DEMO_PASSWORD, SEEDED_USERS } from "@/lib/seed-data";
 import { InMemoryDocumentStore } from "@/lib/store/memory-store";
 import { StoreError } from "@/lib/store/types";
+import { extractHeadingsFromTipTap } from "@/lib/toc";
 import {
   deriveTitleFromFileName,
   MAX_UPLOAD_BYTES,
@@ -332,6 +333,52 @@ describe("Ajaia Docs — Core Document, Upload, Auth & Sharing Workflows", () =>
       expect(() => assertSameOrigin(forgedReq)).toThrowError(
         /Cross-origin state mutation blocked/
       );
+    });
+  });
+
+  describe("5. Live Table of Contents heading outline extraction", () => {
+    it("extracts H1, H2, and H3 headings in document order while preserving DOM heading indices", () => {
+      expect(extractHeadingsFromTipTap(null)).toEqual([]);
+
+      const doc = {
+        type: "doc" as const,
+        content: [
+          {
+            type: "heading",
+            attrs: { level: 1 },
+            content: [{ type: "text", text: "Executive Overview" }],
+          },
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Introductory paragraph." }],
+          },
+          {
+            // Empty heading still renders a DOM <h2> element; index tracking must stay aligned
+            type: "heading",
+            attrs: { level: 2 },
+            content: [{ type: "text", text: "   " }],
+          },
+          {
+            type: "heading",
+            attrs: { level: 2 },
+            content: [
+              { type: "text", text: "Core " },
+              { type: "text", marks: [{ type: "bold" }], text: "Architecture" },
+            ],
+          },
+          {
+            type: "heading",
+            attrs: { level: 3 },
+            content: [{ type: "text", text: "Access Control Matrix" }],
+          },
+        ],
+      };
+
+      expect(extractHeadingsFromTipTap(doc)).toEqual([
+        { index: 0, level: 1, text: "Executive Overview" },
+        { index: 2, level: 2, text: "Core Architecture" },
+        { index: 3, level: 3, text: "Access Control Matrix" },
+      ]);
     });
   });
 });

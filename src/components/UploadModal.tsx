@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, FileUp, Upload, X } from "lucide-react";
+import { AlertCircle, FileText, Upload, X } from "lucide-react";
 import type { DocumentDetail } from "@/lib/types";
 import { deriveTitleFromFileName, validateUploadFile } from "@/lib/validation";
 
@@ -105,7 +105,7 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-slate-900/50 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-zinc-950/35 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="upload-modal-title"
@@ -115,33 +115,36 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
         }
       }}
     >
-      <div className="animate-modal-in w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+      <div className="animate-modal-in w-full max-w-lg rounded-2xl border border-zinc-200/90 bg-white p-6 shadow-[0_8px_24px_rgba(0,0,0,0.08)]">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-              <FileUp className="h-5 w-5" aria-hidden="true" />
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-200/80 bg-zinc-50 text-zinc-700">
+              <Upload
+                className="h-4 w-4"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
             </span>
             <div>
               <h2
                 id="upload-modal-title"
-                className="text-lg font-bold text-slate-900"
+                className="text-base font-medium text-zinc-900"
               >
-                Import File into Editable Document
+                Import text or Markdown file
               </h2>
-              <p className="text-xs text-slate-600">
-                Supports <strong translate="no">.txt</strong> and{" "}
-                <strong translate="no">.md</strong> files up to 2&nbsp;MB. Other
-                file types are rejected.
+              <p className="mt-0.5 text-xs text-zinc-500">
+                Supports <span translate="no">.txt</span> and{" "}
+                <span translate="no">.md</span> files up to 2&nbsp;MB
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={handleClose}
-            className="pressable rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+            className="pressable rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
             aria-label="Close import modal"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
 
@@ -167,12 +170,12 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
                 fileInputRef.current?.click();
               }
             }}
-            className={`cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none ${
+            className={`cursor-pointer rounded-xl border border-dashed p-6 text-center transition-colors focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
               dragActive
-                ? "border-indigo-500 bg-indigo-50/70"
+                ? "border-zinc-900 bg-zinc-100/80"
                 : selectedFile
-                  ? "border-emerald-300 bg-emerald-50/40"
-                  : "border-slate-300 bg-slate-50 hover:border-indigo-400 hover:bg-slate-100/70"
+                  ? "border-zinc-400 bg-zinc-50"
+                  : "border-zinc-300 bg-[#fafafa] hover:border-zinc-400 hover:bg-zinc-50"
             }`}
           >
             <input
@@ -185,39 +188,40 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
               data-testid="upload-file-input"
               onChange={(e) => acceptCandidateFile(e.target.files?.[0])}
             />
-            <Upload
-              className="mx-auto h-8 w-8 text-slate-400"
+            <FileText
+              className="mx-auto h-5 w-5 text-zinc-500"
+              strokeWidth={1.5}
               aria-hidden="true"
             />
             {selectedFile ? (
-              <div className="mt-2">
-                <p className="truncate text-sm font-semibold text-slate-900">
+              <div className="mt-2.5">
+                <p className="truncate text-sm font-medium text-zinc-900">
                   {selectedFile.name}
                 </p>
-                <p className="tabular-nums mt-0.5 text-xs text-slate-600">
-                  {(selectedFile.size / 1024).toFixed(1)}&nbsp;KB · Click or
-                  press Enter to choose a different file
+                <p className="font-mono-meta tabular-nums mt-0.5 text-xs text-zinc-500">
+                  {(selectedFile.size / 1024).toFixed(1)}&nbsp;KB · Click to
+                  replace
                 </p>
               </div>
             ) : (
-              <div className="mt-2">
-                <p className="text-sm font-medium text-slate-700">
-                  Drag &amp; drop a{" "}
-                  <span translate="no" className="font-semibold">
+              <div className="mt-2.5">
+                <p className="text-sm text-zinc-700">
+                  Drop a{" "}
+                  <span translate="no" className="font-medium text-zinc-900">
                     .txt
                   </span>{" "}
                   or{" "}
-                  <span translate="no" className="font-semibold">
+                  <span translate="no" className="font-medium text-zinc-900">
                     .md
                   </span>{" "}
                   file here, or{" "}
-                  <span className="font-semibold text-indigo-600 underline underline-offset-2">
-                    browse files
+                  <span className="font-medium text-zinc-900 underline underline-offset-2">
+                    browse
                   </span>
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Markdown headings, bold/italic/underline marks, and lists
-                  convert automatically into formatted editor blocks.
+                <p className="mt-1 text-xs text-zinc-500">
+                  Headings, bold/italic/underline marks, and lists convert into
+                  structured editor blocks
                 </p>
               </div>
             )}
@@ -227,9 +231,9 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
             <div>
               <label
                 htmlFor="upload-doc-title"
-                className="block text-xs font-semibold tracking-wide text-slate-700 uppercase"
+                className="block text-xs font-medium text-zinc-700"
               >
-                Document Title
+                Document title
               </label>
               <input
                 id="upload-doc-title"
@@ -240,8 +244,8 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
                 maxLength={200}
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
-                placeholder="Imported document title…"
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/25 focus-visible:outline-none"
+                placeholder="Document title"
+                className="mt-1.5 h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900/15 focus-visible:outline-none"
               />
             </div>
           ) : null}
@@ -250,10 +254,11 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
             {error ? (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+                className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-red-700"
               >
                 <AlertCircle
                   className="mt-0.5 h-4 w-4 shrink-0"
+                  strokeWidth={1.5}
                   aria-hidden="true"
                 />
                 <span>{error}</span>
@@ -261,12 +266,12 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
             ) : null}
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={handleClose}
               disabled={uploading}
-              className="pressable rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none"
+              className="pressable h-9 rounded-lg border border-zinc-200 bg-white px-3.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none"
             >
               Cancel
             </button>
@@ -274,9 +279,9 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
               type="submit"
               disabled={!selectedFile || uploading}
               data-testid="confirm-upload-button"
-              className="pressable inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs hover:bg-indigo-700 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
+              className="pressable inline-flex h-9 items-center gap-2 rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-50"
             >
-              {uploading ? "Importing…" : "Import & Open Document"}
+              {uploading ? "Importing…" : "Import document"}
             </button>
           </div>
         </form>
