@@ -86,10 +86,22 @@ export interface DocumentVersionDetail extends DocumentVersionSummary {
   content: TipTapDoc;
 }
 
+export interface CollaboratorSessionPresence {
+  tabId: string;
+  status: PresenceStatus;
+  deviceLabel: string;
+  cursorAnchor: number | null;
+  cursorHead: number | null;
+  pointerX: number | null;
+  pointerY: number | null;
+  lastSeenAt: string;
+}
+
 export interface DocumentCollaboratorPresence {
   user: PublicUser;
   status: PresenceStatus;
   accessRole: Exclude<DocumentAccessRole, "none">;
   lastSeenAt: string;
   tabCount: number;
+  sessions?: CollaboratorSessionPresence[];
 }

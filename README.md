@@ -96,6 +96,7 @@ Open [http://localhost:3000](http://localhost:3000). When `DATA_BACKEND=local` i
    - [`supabase/seed.sql`](./supabase/seed.sql) — inserts the 4 seeded accounts, sample rich-text documents, and sharing grants.
    - [`supabase/migrations/003_comments_versions_and_presence.sql`](./supabase/migrations/003_comments_versions_and_presence.sql) — creates `document_comments`, `document_versions`, and `document_presence` with forced RLS and seeds sample comments & version history.
    - [`supabase/migrations/004_fk_indexes_and_constraints.sql`](./supabase/migrations/004_fk_indexes_and_constraints.sql) — adds foreign-key B-tree indexes on `document_comments(author_id)`, `document_versions(author_id)`, and `document_presence(user_id)`.
+   - [`supabase/migrations/005_realtime_cursor_presence.sql`](./supabase/migrations/005_realtime_cursor_presence.sql) — adds per-device live cursor/selection offsets, pointer coordinates, and platform labels (`Mac`, `iPhone`, `Linux`, etc.) to `document_presence`.
 
 4. **Configure environment variables**
    Copy `.env.example` to `.env.local` and fill in your Supabase credentials (`Project Settings -> API`):

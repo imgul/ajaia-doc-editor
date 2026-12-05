@@ -338,7 +338,87 @@ a {
   height: 0;
 }
 
+/* Real-Time Collaborative Carets, Colored Name Flags & Selection Highlights */
+.tiptap-editor .ProseMirror .collab-selection-range {
+  border-radius: 2px;
+  padding-block: 1px;
+}
+
+.tiptap-editor .ProseMirror .collab-cursor-caret {
+  position: relative;
+  display: inline;
+  width: 0;
+  height: 1.2em;
+  margin-left: -1px;
+  margin-right: -1px;
+  border-left-width: 2px;
+  border-left-style: solid;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 15;
+}
+
+.tiptap-editor .ProseMirror .collab-cursor-dot {
+  position: absolute;
+  top: -3px;
+  left: -4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+.tiptap-editor .ProseMirror .collab-cursor-flag {
+  position: absolute;
+  bottom: 100%;
+  left: -2px;
+  margin-bottom: 2px;
+  display: inline-flex;
+  align-items: center;
+  padding: 2.5px 6px;
+  border-radius: 5px 5px 5px 2px;
+  color: #ffffff;
+  font-family:
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Inter",
+    "Segoe UI",
+    sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.14),
+    0 0 0 1px rgba(255, 255, 255, 0.75);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 140ms var(--ease-out);
+  z-index: 16;
+}
+
+.collab-live-pointer {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 25;
+  will-change: left, top;
+  transition:
+    left 75ms linear,
+    top 75ms linear,
+    opacity 180ms var(--ease-out);
+}
+
 @media print {
+  .collab-cursor-caret,
+  .collab-live-pointer {
+    display: none !important;
+  }
   body {
     background: #ffffff !important;
   }

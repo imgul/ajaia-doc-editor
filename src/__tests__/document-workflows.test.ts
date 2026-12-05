@@ -9,6 +9,10 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import {
+  formatCollaboratorCursorLabel,
+  resolveCollaboratorTheme,
+} from "@/lib/collab-colors";
+import {
   buildExportFileName,
   generateDocumentExport,
   isValidExportFormat,
@@ -887,6 +891,128 @@ describe("Ajaia Docs — Core Document, Upload, Auth & Sharing Workflows", () =>
       expect(xml).toContain("Clean text with tabs\tand safe output");
       expect(xml.includes("\u0000")).toBe(false);
       expect(xml.includes("\u0007")).toBe(false);
+    });
+  });
+
+  describe("11. Real-time multi-device cursors, colored name labels & pointer coordinates", () => {
+    const priya = SEEDED_USERS[2];
+
+    it("tracks per-device cursor & pointer coordinates across MacBook, iPhone, and Linux sessions", async () => {
+      const store = new InMemoryDocumentStore();
+      const doc = await store.createDocument({
+        ownerId: alex.id,
+        title: "Multi-Device Cursor Sync Spec",
+        content: markdownToTipTap("# Live Cursors\n\nTesting MacBook, iPhone, and Dell Linux."),
+      });
+
+      await store.shareDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        targetEmailOrUserId: sam.email,
+        permission: "edit",
+      });
+      await store.shareDocument({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        targetEmailOrUserId: priya.email,
+        permission: "view",
+      });
+
+      // Device 1: Alex on MacBook selecting chars 5..17 + moving trackpad pointer
+      await store.upsertPresence({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        tabId: "tab-macbook",
+        status: "editing",
+        deviceLabel: "Mac",
+        cursorAnchor: 5,
+        cursorHead: 17,
+        pointerX: 0.42,
+        pointerY: 0.28,
+      });
+
+      // Device 2: Alex ALSO open on iPhone at char 32
+      await store.upsertPresence({
+        actorUserId: alex.id,
+        documentId: doc.id,
+        tabId: "tab-iphone",
+        status: "viewing",
+        deviceLabel: "iPhone",
+        cursorAnchor: 32,
+        cursorHead: 32,
+        pointerX: null,
+        pointerY: null,
+      });
+
+      // Device 3: Priya (view-only) on Dell Linux laptop with out-of-bounds pointer clamped to [0, 1]
+      const collaborators = await store.upsertPresence({
+        actorUserId: priya.id,
+        documentId: doc.id,
+        tabId: "tab-linux",
+        status: "editing", // must clamp to "viewing"
+        deviceLabel: "Linux",
+        cursorAnchor: 18,
+        cursorHead: 25,
+        pointerX: 1.4,
+        pointerY: -0.2,
+      });
+
+      const alexEntry = collaborators.find((c) => c.user.id === alex.id);
+      const priyaEntry = collaborators.find((c) => c.user.id === priya.id);
+
+      expect(alexEntry?.tabCount).toBe(2);
+      expect(alexEntry?.sessions).toHaveLength(2);
+      const iphoneSession = alexEntry?.sessions?.find((s) => s.tabId === "tab-iphone");
+      const macSession = alexEntry?.sessions?.find((s) => s.tabId === "tab-macbook");
+      expect(iphoneSession?.deviceLabel).toBe("iPhone");
+      expect(iphoneSession?.cursorHead).toBe(32);
+      expect(macSession?.deviceLabel).toBe("Mac");
+      expect(macSession?.cursorAnchor).toBe(5);
+      expect(macSession?.cursorHead).toBe(17);
+      expect(macSession?.pointerX).toBeCloseTo(0.42);
+
+      expect(priyaEntry?.status).toBe("viewing");
+      expect(priyaEntry?.sessions?.[0]?.status).toBe("viewing");
+      expect(priyaEntry?.sessions?.[0]?.deviceLabel).toBe("Linux");
+      expect(priyaEntry?.sessions?.[0]?.pointerX).toBe(1);
+      expect(priyaEntry?.sessions?.[0]?.pointerY).toBe(0);
+    });
+
+    it("assigns distinct high-contrast cursor colors across both distinct users and same-user multi-device tabs", () => {
+      const priya = SEEDED_USERS[2];
+      const alexColor = resolveCollaboratorTheme({ userId: alex.id }).solid;
+      const samColor = resolveCollaboratorTheme({ userId: sam.id }).solid;
+      const priyaColor = resolveCollaboratorTheme({ userId: priya.id }).solid;
+
+      expect(new Set([alexColor, samColor, priyaColor]).size).toBe(3);
+
+      // Same user across 3 physical devices (MacBook, iPhone, Linux) gets 3 distinct colors
+      const dev0 = resolveCollaboratorTheme({
+        userId: alex.id,
+        tabId: "tab-mac",
+        duplicateUserSessionIndex: 0,
+      }).solid;
+      const dev1 = resolveCollaboratorTheme({
+        userId: alex.id,
+        tabId: "tab-iphone",
+        duplicateUserSessionIndex: 1,
+      }).solid;
+      const dev2 = resolveCollaboratorTheme({
+        userId: alex.id,
+        tabId: "tab-linux",
+        duplicateUserSessionIndex: 2,
+      }).solid;
+      expect(new Set([dev0, dev1, dev2]).size).toBe(3);
+
+      expect(formatCollaboratorCursorLabel("Alex Rivera", "Mac")).toBe(
+        "Alex Rivera · Mac"
+      );
+      expect(formatCollaboratorCursorLabel("Sam Chen", "iPhone")).toBe(
+        "Sam Chen · iPhone"
+      );
+      expect(formatCollaboratorCursorLabel("Priya Patel", "Linux")).toBe(
+        "Priya Patel · Linux"
+      );
     });
   });
 });

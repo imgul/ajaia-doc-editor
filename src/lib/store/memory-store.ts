@@ -26,6 +26,7 @@ import {
   type SeedVersionRecord,
 } from "../seed-data";
 import type {
+  CollaboratorSessionPresence,
   DocumentCollaboratorPresence,
   DocumentCommentView,
   DocumentDetail,
@@ -72,6 +73,11 @@ interface PresenceEntry {
   userId: string;
   tabId: string;
   status: PresenceStatus;
+  deviceLabel?: string;
+  cursorAnchor?: number | null;
+  cursorHead?: number | null;
+  pointerX?: number | null;
+  pointerY?: number | null;
   lastSeenAt: string;
 }
 
@@ -837,19 +843,37 @@ export class InMemoryDocumentStore implements DocumentStore {
     const active = this.state.presence.filter((p) => p.documentId === doc.id);
     const grouped = new Map<
       string,
-      { status: PresenceStatus; lastSeenAt: string; tabCount: number }
+      {
+        status: PresenceStatus;
+        lastSeenAt: string;
+        tabCount: number;
+        sessions: CollaboratorSessionPresence[];
+      }
     >();
 
     for (const entry of active) {
+      const sessionView: CollaboratorSessionPresence = {
+        tabId: entry.tabId,
+        status: entry.status,
+        deviceLabel: entry.deviceLabel ?? "Web",
+        cursorAnchor: entry.cursorAnchor ?? null,
+        cursorHead: entry.cursorHead ?? null,
+        pointerX: entry.pointerX ?? null,
+        pointerY: entry.pointerY ?? null,
+        lastSeenAt: entry.lastSeenAt,
+      };
+
       const prev = grouped.get(entry.userId);
       if (!prev) {
         grouped.set(entry.userId, {
           status: entry.status,
           lastSeenAt: entry.lastSeenAt,
           tabCount: 1,
+          sessions: [sessionView],
         });
       } else {
         prev.tabCount += 1;
+        prev.sessions.push(sessionView);
         if (entry.status === "editing") {
           prev.status = "editing";
         }
@@ -865,15 +889,22 @@ export class InMemoryDocumentStore implements DocumentStore {
       if (!user) continue;
       const role = resolveDocumentAccess(userId, doc.ownerId, docShares);
       if (!canReadDocument(role) || role === "none") continue;
-      const clampedStatus: PresenceStatus = canEditDocument(role)
-        ? agg.status
-        : "viewing";
+      const canEdit = canEditDocument(role);
+      const clampedStatus: PresenceStatus = canEdit ? agg.status : "viewing";
+      const clampedSessions = agg.sessions
+        .map((s) => ({
+          ...s,
+          status: (canEdit ? s.status : "viewing") as PresenceStatus,
+        }))
+        .sort((a, b) => a.tabId.localeCompare(b.tabId));
+
       result.push({
         user: toPublicUser(user),
         status: clampedStatus,
         accessRole: role,
         lastSeenAt: agg.lastSeenAt,
         tabCount: agg.tabCount,
+        sessions: clampedSessions,
       });
     }
 
@@ -914,6 +945,11 @@ export class InMemoryDocumentStore implements DocumentStore {
     const validated = validatePresenceInput({
       tabId: input.tabId,
       status: input.status,
+      deviceLabel: input.deviceLabel,
+      cursorAnchor: input.cursorAnchor,
+      cursorHead: input.cursorHead,
+      pointerX: input.pointerX,
+      pointerY: input.pointerY,
     });
     if (!validated.ok) {
       throw new StoreError(validated.error, 400);
@@ -934,12 +970,32 @@ export class InMemoryDocumentStore implements DocumentStore {
     if (existing) {
       existing.status = effectiveStatus;
       existing.lastSeenAt = nowIso;
+      if (input.deviceLabel !== undefined) {
+        existing.deviceLabel = validated.value.deviceLabel;
+      }
+      if (input.cursorAnchor !== undefined) {
+        existing.cursorAnchor = validated.value.cursorAnchor;
+      }
+      if (input.cursorHead !== undefined) {
+        existing.cursorHead = validated.value.cursorHead;
+      }
+      if (input.pointerX !== undefined) {
+        existing.pointerX = validated.value.pointerX;
+      }
+      if (input.pointerY !== undefined) {
+        existing.pointerY = validated.value.pointerY;
+      }
     } else {
       this.state.presence.push({
         documentId: doc.id,
         userId: input.actorUserId,
         tabId: validated.value.tabId,
         status: effectiveStatus,
+        deviceLabel: validated.value.deviceLabel,
+        cursorAnchor: validated.value.cursorAnchor,
+        cursorHead: validated.value.cursorHead,
+        pointerX: validated.value.pointerX,
+        pointerY: validated.value.pointerY,
         lastSeenAt: nowIso,
       });
     }

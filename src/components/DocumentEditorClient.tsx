@@ -37,8 +37,14 @@ import type {
   PublicUser,
   TipTapDoc,
 } from "@/lib/types";
+import {
+  type AuthorizedMemberInfo,
+  POINTER_VISIBLE_WINDOW_MS,
+  useRealtimeCollaboration,
+} from "@/lib/use-realtime-cursors";
 import { validateDocumentTitle } from "@/lib/validation";
 import { AccountSwitcherBar } from "./AccountSwitcherBar";
+import type { RemoteCollaboratorCursor } from "./CollaborationCursorsExtension";
 import { CollaborationPresenceBar } from "./CollaborationPresenceBar";
 import { ConfirmDeleteModal } from "./ConfirmDeleteModal";
 import { CommentsPanel, TableOfContentsPanel } from "./EditorSidePanels";
@@ -62,9 +68,9 @@ interface DocumentEditorClientProps {
 
 type SaveStatus = "saved" | "dirty" | "saving" | "error";
 
-const PRESENCE_HEARTBEAT_MS = 12_000;
+const PRESENCE_HEARTBEAT_CONNECTED_MS = 12_000;
+const PRESENCE_HEARTBEAT_FALLBACK_MS = 2_500;
 const EDITING_ACTIVITY_WINDOW_MS = 8_000;
-const BROADCAST_CHANNEL_NAME = "ajaia-doc-collab";
 
 export function DocumentEditorClient({
   documentId,
@@ -95,6 +101,16 @@ export function DocumentEditorClient({
   );
   // Bumped when restoring a historical version or switching accounts so TipTap resets cleanly
   const [editorRevision, setEditorRevision] = useState(0);
+  // Bumped when live typing arrives from a remote collaborator so TipTap updates in-place without losing focus
+  const [remoteContentSync, setRemoteContentSync] = useState<{
+    content: TipTapDoc;
+    revision: number;
+  } | null>(null);
+  const [jumpToCursorSignal, setJumpToCursorSignal] = useState<{
+    tabId: string;
+    head: number;
+    seq: number;
+  } | null>(null);
 
   const [comments, setComments] =
     useState<DocumentCommentView[]>(initialComments);
@@ -129,12 +145,16 @@ export function DocumentEditorClient({
   }
 
   const lastEditActivityAtRef = useRef<number>(0);
-  const broadcastRef = useRef<BroadcastChannel | null>(null);
+  const saveStatusRef = useRef<SaveStatus>("saved");
   const pendingSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestDraftRef = useRef<{ title: string; content: TipTapDoc | null }>({
     title: initialDocument?.title ?? "",
     content: initialDocument?.content ?? null,
   });
+
+  useEffect(() => {
+    saveStatusRef.current = saveStatus;
+  }, [saveStatus]);
 
   useEffect(() => {
     latestDraftRef.current = { title: titleInput, content: editorContent };
@@ -178,19 +198,112 @@ export function DocumentEditorClient({
     [comments]
   );
 
-  const notifyCollabChannel = useCallback(
-    (type: "presence" | "comments") => {
-      try {
-        broadcastRef.current?.postMessage({
-          type,
-          documentId,
-          senderTabId: tabIdRef.current,
-        });
-      } catch {
-        // BroadcastChannel optional in older/non-browser environments
+  const authorizedMembers = useMemo(() => {
+    const map = new Map<string, AuthorizedMemberInfo>();
+    if (!doc) return map;
+    map.set(doc.owner.id, { user: doc.owner, accessRole: "owner" });
+    for (const share of doc.shares) {
+      map.set(share.user.id, {
+        user: share.user,
+        accessRole: share.permission,
+      });
+    }
+    return map;
+  }, [doc]);
+
+  const handleIncomingRemoteDocUpdate = useCallback(
+    (payload: { title: string; content: TipTapDoc }) => {
+      // Avoid overwriting active local typing
+      if (
+        saveStatusRef.current === "dirty" ||
+        saveStatusRef.current === "saving" ||
+        Date.now() - lastEditActivityAtRef.current < 800
+      ) {
+        return;
+      }
+      setTitleInput(payload.title);
+      setEditorContent(payload.content);
+      setDoc((prev) =>
+        prev
+          ? {
+              ...prev,
+              title: payload.title,
+              content: payload.content,
+            }
+          : prev
+      );
+      setRemoteContentSync((prev) => ({
+        content: payload.content,
+        revision: (prev?.revision ?? 0) + 1,
+      }));
+    },
+    []
+  );
+
+  const handleIncomingRemoteSignal = useCallback(
+    (kind: "presence" | "comments" | "shares") => {
+      if (kind === "presence") {
+        void fetch(`/api/documents/${documentId}/presence`, {
+          cache: "no-store",
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then(
+            (data: { collaborators?: DocumentCollaboratorPresence[] } | null) => {
+              if (data?.collaborators) {
+                setCollaborators(data.collaborators);
+              }
+            }
+          )
+          .catch(() => null);
+      } else if (kind === "comments") {
+        void fetch(`/api/documents/${documentId}/comments`, {
+          cache: "no-store",
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data: { comments?: DocumentCommentView[] } | null) => {
+            if (data?.comments) {
+              setComments(data.comments);
+            }
+          })
+          .catch(() => null);
+      } else if (kind === "shares") {
+        void fetch(`/api/documents/${documentId}`, { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data: { document?: DocumentDetail } | null) => {
+            if (data?.document) {
+              setDoc(data.document);
+            }
+          })
+          .catch(() => null);
       }
     },
     [documentId]
+  );
+
+  const {
+    deviceLabel,
+    realtimeConnected,
+    remoteCursors,
+    localCursorRef,
+    publishLocalCursor,
+    publishLiveDocUpdate,
+    publishSignal,
+  } = useRealtimeCollaboration({
+    documentId,
+    tabId: tabIdRef.current,
+    currentUser,
+    authorizedMembers,
+    serverCollaborators: collaborators,
+    canEdit,
+    onRemoteDocUpdate: handleIncomingRemoteDocUpdate,
+    onRemoteSignal: handleIncomingRemoteSignal,
+  });
+
+  const notifyCollabChannel = useCallback(
+    (type: "presence" | "comments" | "shares") => {
+      publishSignal(type);
+    },
+    [publishSignal]
   );
 
   const sendPresenceHeartbeat = useCallback(
@@ -202,6 +315,13 @@ export function DocumentEditorClient({
       const status: PresenceStatus =
         explicitStatus ?? (recentlyEdited ? "editing" : "viewing");
 
+      const cursorSnapshot = localCursorRef.current;
+      const pointerFresh =
+        cursorSnapshot.pointerX !== null &&
+        cursorSnapshot.pointerY !== null &&
+        cursorSnapshot.pointerUpdatedAt !== null &&
+        Date.now() - cursorSnapshot.pointerUpdatedAt <= POINTER_VISIBLE_WINDOW_MS;
+
       try {
         const res = await fetch(`/api/documents/${documentId}/presence`, {
           method: "POST",
@@ -209,6 +329,11 @@ export function DocumentEditorClient({
           body: JSON.stringify({
             tabId: tabIdRef.current,
             status,
+            deviceLabel,
+            cursorAnchor: cursorSnapshot.anchor,
+            cursorHead: cursorSnapshot.head,
+            pointerX: pointerFresh ? cursorSnapshot.pointerX : null,
+            pointerY: pointerFresh ? cursorSnapshot.pointerY : null,
           }),
         });
         if (!res.ok) return;
@@ -222,7 +347,7 @@ export function DocumentEditorClient({
         // Ignore transient presence heartbeat errors
       }
     },
-    [currentUser, doc, canEdit, documentId]
+    [currentUser, doc, canEdit, documentId, deviceLabel, localCursorRef]
   );
 
   const removeCurrentTabPresence = useCallback(async () => {
@@ -240,70 +365,21 @@ export function DocumentEditorClient({
     }
   }, [documentId, notifyCollabChannel]);
 
-  // Real-time collaboration presence heartbeat + BroadcastChannel cross-tab sync
+  // Real-time collaboration presence heartbeat (adaptive: 12s when WebSocket live, 2.5s fallback)
   useEffect(() => {
     if (!currentUser || !doc) return;
 
     void sendPresenceHeartbeat();
     notifyCollabChannel("presence");
 
+    const intervalMs = realtimeConnected
+      ? PRESENCE_HEARTBEAT_CONNECTED_MS
+      : PRESENCE_HEARTBEAT_FALLBACK_MS;
+
     const interval = setInterval(() => {
       if (document.visibilityState === "hidden") return;
       void sendPresenceHeartbeat();
-    }, PRESENCE_HEARTBEAT_MS);
-
-    let channel: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== "undefined") {
-      try {
-        channel = new BroadcastChannel(BROADCAST_CHANNEL_NAME);
-        broadcastRef.current = channel;
-        channel.onmessage = (event: MessageEvent) => {
-          const payload = event.data as {
-            type?: string;
-            documentId?: string;
-            senderTabId?: string;
-          } | null;
-          if (
-            !payload ||
-            payload.documentId !== documentId ||
-            payload.senderTabId === tabIdRef.current
-          ) {
-            return;
-          }
-          if (payload.type === "presence") {
-            void fetch(`/api/documents/${documentId}/presence`, {
-              cache: "no-store",
-            })
-              .then((r) => (r.ok ? r.json() : null))
-              .then(
-                (
-                  data: {
-                    collaborators?: DocumentCollaboratorPresence[];
-                  } | null
-                ) => {
-                  if (data?.collaborators) {
-                    setCollaborators(data.collaborators);
-                  }
-                }
-              )
-              .catch(() => null);
-          } else if (payload.type === "comments") {
-            void fetch(`/api/documents/${documentId}/comments`, {
-              cache: "no-store",
-            })
-              .then((r) => (r.ok ? r.json() : null))
-              .then((data: { comments?: DocumentCommentView[] } | null) => {
-                if (data?.comments) {
-                  setComments(data.comments);
-                }
-              })
-              .catch(() => null);
-          }
-        };
-      } catch {
-        channel = null;
-      }
-    }
+    }, intervalMs);
 
     function handlePageHide() {
       void fetch(
@@ -320,14 +396,15 @@ export function DocumentEditorClient({
     return () => {
       clearInterval(interval);
       window.removeEventListener("pagehide", handlePageHide);
-      if (channel) {
-        channel.close();
-        if (broadcastRef.current === channel) {
-          broadcastRef.current = null;
-        }
-      }
     };
-  }, [currentUser?.id, doc?.id, documentId, sendPresenceHeartbeat, notifyCollabChannel]);
+  }, [
+    currentUser?.id,
+    doc?.id,
+    documentId,
+    realtimeConnected,
+    sendPresenceHeartbeat,
+    notifyCollabChannel,
+  ]);
 
   const markEditingActivity = useCallback(() => {
     if (!canEdit) return;
@@ -335,12 +412,13 @@ export function DocumentEditorClient({
     const wasIdle =
       now - lastEditActivityAtRef.current >= EDITING_ACTIVITY_WINDOW_MS;
     lastEditActivityAtRef.current = now;
+    publishLocalCursor({ status: "editing" });
     if (wasIdle) {
       void sendPresenceHeartbeat("editing").then(() => {
         notifyCollabChannel("presence");
       });
     }
-  }, [canEdit, sendPresenceHeartbeat, notifyCollabChannel]);
+  }, [canEdit, publishLocalCursor, sendPresenceHeartbeat, notifyCollabChannel]);
 
   const persistChanges = useCallback(
     async (
@@ -386,6 +464,11 @@ export function DocumentEditorClient({
         setDoc(data.document);
         setTitleInput(data.document.title);
         setSaveStatus("saved");
+        publishLiveDocUpdate(
+          data.document.title,
+          data.document.content,
+          true
+        );
         return true;
       } catch {
         setSaveStatus("error");
@@ -395,7 +478,7 @@ export function DocumentEditorClient({
         return false;
       }
     },
-    [doc, documentId]
+    [doc, documentId, publishLiveDocUpdate]
   );
 
   const scheduleAutosave = useCallback(
@@ -619,6 +702,22 @@ export function DocumentEditorClient({
       setSaveStatus("saved");
       setSaveError(null);
       setTitleError(null);
+      publishLiveDocUpdate(
+        payload.document.title,
+        payload.document.content,
+        true
+      );
+    },
+    [publishLiveDocUpdate]
+  );
+
+  const handleJumpToCollaboratorCursor = useCallback(
+    (cursor: RemoteCollaboratorCursor) => {
+      setJumpToCursorSignal((prev) => ({
+        tabId: cursor.tabId,
+        head: cursor.head,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
     },
     []
   );
@@ -734,6 +833,9 @@ export function DocumentEditorClient({
                         setTitleError("Document title cannot be empty.");
                       } else {
                         setTitleError(null);
+                        if (editorContent) {
+                          publishLiveDocUpdate(next, editorContent);
+                        }
                         scheduleAutosave(next, editorContent);
                       }
                     }}
@@ -822,7 +924,12 @@ export function DocumentEditorClient({
             <div className="hidden items-center gap-1.5 md:flex">
               <CollaborationPresenceBar
                 collaborators={collaborators}
-                currentUserId={currentUser.id}
+                currentUser={currentUser}
+                currentTabId={tabIdRef.current}
+                currentDeviceLabel={deviceLabel}
+                remoteCursors={remoteCursors}
+                realtimeConnected={realtimeConnected}
+                onJumpToCursor={handleJumpToCollaboratorCursor}
               />
 
               <div
@@ -1081,7 +1188,12 @@ export function DocumentEditorClient({
             <div className="flex items-center gap-1">
               <CollaborationPresenceBar
                 collaborators={collaborators}
-                currentUserId={currentUser.id}
+                currentUser={currentUser}
+                currentTabId={tabIdRef.current}
+                currentDeviceLabel={deviceLabel}
+                remoteCursors={remoteCursors}
+                realtimeConnected={realtimeConnected}
+                onJumpToCursor={handleJumpToCollaboratorCursor}
                 compact
                 testId="mobile-collaboration-presence-bar"
               />
@@ -1214,11 +1326,30 @@ export function DocumentEditorClient({
               initialContent={doc.content}
               editable={canEdit}
               spacious={spaciousCanvas}
+              remoteCursors={remoteCursors}
+              remoteContentSync={remoteContentSync}
+              jumpToCursorSignal={jumpToCursorSignal}
               onSelectionQuoteChange={setSelectedQuote}
+              onLocalCursorChange={({ anchor, head }) => {
+                publishLocalCursor(
+                  { anchor, head },
+                  { immediate: true, trackPresence: true }
+                );
+              }}
+              onLocalPointerChange={(coords) => {
+                publishLocalCursor({
+                  pointerX: coords ? coords.xRatio : null,
+                  pointerY: coords ? coords.yRatio : null,
+                });
+              }}
               onChange={(nextContent) => {
                 setEditorContent(nextContent);
                 markEditingActivity();
                 if (canEdit) {
+                  publishLiveDocUpdate(
+                    latestDraftRef.current.title,
+                    nextContent
+                  );
                   scheduleAutosave(latestDraftRef.current.title, nextContent);
                 }
               }}
@@ -1294,7 +1425,10 @@ export function DocumentEditorClient({
         onClose={() => setShareModalOpen(false)}
         document={doc}
         allUsers={allUsers}
-        onDocumentUpdated={(updated) => setDoc(updated)}
+        onDocumentUpdated={(updated) => {
+          setDoc(updated);
+          notifyCollabChannel("shares");
+        }}
       />
 
       <VersionHistoryModal
