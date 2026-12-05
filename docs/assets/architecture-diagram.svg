@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-label="Ajaia Docs Full-Stack Architecture Diagram">
+  <defs>
+    <marker id="arrowDark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3F3F46"/>
+    </marker>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="500" rx="16" fill="#FAFAFA" stroke="#D4D4D8" stroke-width="1.5"/>
+
+  <!-- Title Header -->
+  <g transform="translate(36, 30)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif">
+    <text x="0" y="18" fill="#09090B" font-size="20" font-weight="800" letter-spacing="-0.4">System Architecture &amp; Dual-Path Collaboration Flow</text>
+    <text x="0" y="38" fill="#52525B" font-size="12.5">Next.js 16 App Router · TipTap v3 ProseMirror AST · Supabase Postgres (Forced RLS) · WebSocket Broadcast (&lt;50ms)</text>
+  </g>
+
+  <!-- COLUMN 1: Multi-Device Clients -->
+  <g transform="translate(36, 94)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif">
+    <rect x="0" y="0" width="270" height="370" rx="14" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="1.5"/>
+    <rect x="0" y="0" width="270" height="38" rx="14" fill="#18181B"/>
+    <rect x="0" y="24" width="270" height="14" fill="#18181B"/>
+    <text x="135" y="24" fill="#FFFFFF" font-size="12" font-weight="700" text-anchor="middle" letter-spacing="0.5">1. MULTI-DEVICE CLIENTS</text>
+
+    <!-- Device Cards -->
+    <rect x="18" y="56" width="234" height="72" rx="10" fill="#EFF6FF" stroke="#BFDBFE"/>
+    <circle cx="38" cy="78" r="8" fill="#2563EB"/>
+    <text x="54" y="82" fill="#1E3A8A" font-size="12.5" font-weight="700">MacBook · Desktop</text>
+    <text x="26" y="104" fill="#3B82F6" font-size="11">TipTap v3 + ProseMirror Decorations</text>
+    <text x="26" y="119" fill="#3B82F6" font-size="10.5">Keyboard Caret + Mouse Pointer Sync</text>
+
+    <rect x="18" y="142" width="234" height="72" rx="10" fill="#FAF5FF" stroke="#E9D5FF"/>
+    <circle cx="38" cy="164" r="8" fill="#9333EA"/>
+    <text x="54" y="168" fill="#581C87" font-size="12.5" font-weight="700">iPhone · Mobile Safari</text>
+    <text x="26" y="190" fill="#7E22CE" font-size="11">Touch Caret + Slide-Over Drawers</text>
+    <text x="26" y="205" fill="#7E22CE" font-size="10.5">Visibility / App-Switch Resume Sync</text>
+
+    <rect x="18" y="228" width="234" height="72" rx="10" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <circle cx="38" cy="250" r="8" fill="#059669"/>
+    <text x="54" y="254" fill="#064E3B" font-size="12.5" font-weight="700">Dell Laptop · Linux</text>
+    <text x="26" y="276" fill="#047857" font-size="11">Cross-Tab BroadcastChannel Sync</text>
+    <text x="26" y="291" fill="#047857" font-size="10.5">Debounced Auto-Save + Cmd/Ctrl+S</text>
+
+    <rect x="18" y="314" width="234" height="40" rx="8" fill="#F4F4F5" stroke="#E4E4E7"/>
+    <text x="135" y="338" fill="#27272A" font-size="11" font-weight="600" text-anchor="middle">Unique Client Tab ID per Device</text>
+  </g>
+
+  <!-- COLUMN 2: Next.js 16 Server & Security Layer -->
+  <g transform="translate(420, 94)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif">
+    <rect x="0" y="0" width="340" height="370" rx="14" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="1.5"/>
+    <rect x="0" y="0" width="340" height="38" rx="14" fill="#18181B"/>
+    <rect x="0" y="24" width="340" height="14" fill="#18181B"/>
+    <text x="170" y="24" fill="#FFFFFF" font-size="12" font-weight="700" text-anchor="middle" letter-spacing="0.5">2. NEXT.JS 16 APP ROUTER API (VERCEL)</text>
+
+    <rect x="20" y="56" width="300" height="58" rx="9" fill="#FAFAFA" stroke="#E4E4E7"/>
+    <text x="34" y="78" fill="#09090B" font-size="12.5" font-weight="700">Auth &amp; Rate-Limit Perimeter</text>
+    <text x="34" y="98" fill="#52525B" font-size="11">scrypt Hashes · HMAC-SHA256 HttpOnly Cookie · Rate Limiter</text>
+
+    <rect x="20" y="126" width="300" height="58" rx="9" fill="#FAFAFA" stroke="#E4E4E7"/>
+    <text x="34" y="148" fill="#09090B" font-size="12.5" font-weight="700">RBAC Authorization &amp; Payload Guard</text>
+    <text x="34" y="168" fill="#52525B" font-size="11">Owner / Editor / Viewer Matrix · AST Depth &amp; 2 MB Upload Cap</text>
+
+    <rect x="20" y="196" width="300" height="58" rx="9" fill="#FAFAFA" stroke="#E4E4E7"/>
+    <text x="34" y="218" fill="#09090B" font-size="12.5" font-weight="700">DocumentStore Abstraction</text>
+    <text x="34" y="238" fill="#52525B" font-size="11">SupabaseDocumentStore (Prod) | LocalFileStore (Offline Dev)</text>
+
+    <rect x="20" y="266" width="300" height="86" rx="9" fill="#18181B"/>
+    <text x="34" y="290" fill="#FFFFFF" font-size="12.5" font-weight="700">Server-Side Export &amp; Import Pipeline</text>
+    <text x="34" y="312" fill="#D4D4D8" font-size="11">• Import: UTF-8 .txt / .md → Structured TipTap AST</text>
+    <text x="34" y="332" fill="#D4D4D8" font-size="11">• Export: pdf-lib Vector PDF · fflate OpenXML DOCX · MD/HTML</text>
+  </g>
+
+  <!-- COLUMN 3: Supabase Cloud (Postgres + Storage + Realtime) -->
+  <g transform="translate(874, 94)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif">
+    <rect x="0" y="0" width="290" height="370" rx="14" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="1.5"/>
+    <rect x="0" y="0" width="290" height="38" rx="14" fill="#18181B"/>
+    <rect x="0" y="24" width="290" height="14" fill="#18181B"/>
+    <text x="145" y="24" fill="#FFFFFF" font-size="12" font-weight="700" text-anchor="middle" letter-spacing="0.5">3. SUPABASE DATA &amp; REALTIME</text>
+
+    <!-- Realtime Broadcast -->
+    <rect x="18" y="56" width="254" height="74" rx="9" fill="#EFF6FF" stroke="#93C5FD"/>
+    <text x="32" y="78" fill="#1E3A8A" font-size="12.5" font-weight="700">Supabase Realtime WebSockets</text>
+    <text x="32" y="98" fill="#1D4ED8" font-size="11">Channel: doc-cursors:{documentId}</text>
+    <text x="32" y="115" fill="#1D4ED8" font-size="10.5">&lt;50ms Caret, Selection &amp; Pointer Stream</text>
+
+    <!-- Postgres 6 Tables -->
+    <rect x="18" y="144" width="254" height="142" rx="9" fill="#FAFAFA" stroke="#E4E4E7"/>
+    <text x="32" y="166" fill="#09090B" font-size="12.5" font-weight="700">Postgres 17 (Forced RLS on All 6)</text>
+    <text x="32" y="188" fill="#27272A" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">• users</text>
+    <text x="32" y="206" fill="#27272A" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">• documents (jsonb content)</text>
+    <text x="32" y="224" fill="#27272A" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">• document_shares (RBAC)</text>
+    <text x="32" y="242" fill="#27272A" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">• document_comments</text>
+    <text x="32" y="260" fill="#27272A" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">• document_versions</text>
+    <text x="32" y="278" fill="#27272A" font-size="11" font-family="ui-monospace, SFMono-Regular, Menlo, monospace">• document_presence (35s TTL)</text>
+
+    <!-- Private Storage -->
+    <rect x="18" y="298" width="254" height="54" rx="9" fill="#FAFAFA" stroke="#E4E4E7"/>
+    <text x="32" y="320" fill="#09090B" font-size="12" font-weight="700">Supabase Private Storage</text>
+    <text x="32" y="338" fill="#52525B" font-size="11">Bucket: document-uploads (.txt / .md)</text>
+  </g>
+
+  <!-- ARROWS: Client <-> Next.js API -->
+  <line x1="308" y1="220" x2="416" y2="220" stroke="#3F3F46" stroke-width="2" marker-end="url(#arrowDark)" marker-start="url(#arrowDark)"/>
+  <rect x="320" y="194" width="84" height="20" rx="5" fill="#FFFFFF" stroke="#D4D4D8"/>
+  <text x="362" y="208" fill="#27272A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="10" font-weight="700" text-anchor="middle">HTTPS REST</text>
+
+  <!-- ARROWS: Next.js API <-> Supabase Postgres/Storage -->
+  <line x1="762" y1="248" x2="870" y2="248" stroke="#3F3F46" stroke-width="2" marker-end="url(#arrowDark)" marker-start="url(#arrowDark)"/>
+  <rect x="774" y="222" width="86" height="20" rx="5" fill="#FFFFFF" stroke="#D4D4D8"/>
+  <text x="817" y="236" fill="#27272A" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="10" font-weight="700" text-anchor="middle">Service Role</text>
+
+  <!-- DIRECT FAST-PATH CURVED ARROW: Clients <-> Supabase Realtime WebSocket -->
+  <path d="M 276 88 C 450 52, 720 52, 888 140" fill="none" stroke="#2563EB" stroke-width="2.2" stroke-dasharray="6 4" marker-end="url(#arrowBlue)" marker-start="url(#arrowBlue)"/>
+  <rect x="492" y="54" width="224" height="22" rx="11" fill="#EFF6FF" stroke="#93C5FD"/>
+  <text x="604" y="69" fill="#1D4ED8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="10.5" font-weight="700" text-anchor="middle">WebSocket Cursor Broadcast (&lt;50ms)</text>
+</svg>
