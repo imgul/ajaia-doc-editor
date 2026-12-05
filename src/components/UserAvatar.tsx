@@ -2,8 +2,9 @@ import React from "react";
 
 interface UserAvatarProps {
   name: string;
-  color: string;
+  color?: string;
   size?: "xs" | "sm" | "md" | "lg";
+  emphasis?: "subtle" | "solid";
 }
 
 function getInitials(name: string): string {
@@ -14,17 +15,25 @@ function getInitials(name: string): string {
 }
 
 const SIZE_CLASSES: Record<NonNullable<UserAvatarProps["size"]>, string> = {
-  xs: "h-6 w-6 text-[10px]",
-  sm: "h-7 w-7 text-xs",
-  md: "h-9 w-9 text-sm",
-  lg: "h-11 w-11 text-base",
+  xs: "h-5 w-5 text-[10px]",
+  sm: "h-6 w-6 text-[11px]",
+  md: "h-8 w-8 text-xs",
+  lg: "h-10 w-10 text-sm",
 };
 
-export function UserAvatar({ name, color, size = "md" }: UserAvatarProps) {
+export function UserAvatar({
+  name,
+  size = "md",
+  emphasis = "subtle",
+}: UserAvatarProps) {
+  const toneClasses =
+    emphasis === "solid"
+      ? "bg-zinc-900 text-white"
+      : "bg-zinc-100 text-zinc-700 ring-1 ring-inset ring-zinc-200/90";
+
   return (
     <span
-      className={`inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white shadow-xs select-none ${SIZE_CLASSES[size]}`}
-      style={{ backgroundColor: color || "#4f46e5" }}
+      className={`font-mono-meta inline-flex shrink-0 items-center justify-center rounded-full font-medium tracking-tight select-none ${SIZE_CLASSES[size]} ${toneClasses}`}
       title={name}
     >
       {getInitials(name)}

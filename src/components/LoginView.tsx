@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { ArrowRight, FileText, KeyRound, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, FileText, Lock } from "lucide-react";
 import { DEMO_PASSWORD } from "@/lib/seed-data";
 import type { PublicUser } from "@/lib/types";
 import { UserAvatar } from "./UserAvatar";
@@ -15,11 +15,11 @@ const ACCOUNT_DESCRIPTIONS: Record<string, string> = {
   "alex@ajaia-demo.dev":
     "Owns 2 documents (1 shared, 1 private) and has shared access to 2 collaborator docs.",
   "sam@ajaia-demo.dev":
-    "Owns “Editor UX & Typography Spec” and has Editor access to Alex’s Launch Brief.",
+    "Owns “Editor UX & Typography Spec” and can edit Alex’s Launch Brief.",
   "priya@ajaia-demo.dev":
-    "Owns “Architecture Review Checklist” and has View-only access to Alex’s Launch Brief.",
+    "Owns “Architecture Review Checklist” and has view-only access to Alex’s Launch Brief.",
   "omar@ajaia-demo.dev":
-    "Starts with 0 shared documents — ideal for testing new share grants & 403 access checks.",
+    "Starts with 0 shared documents — useful for testing new share grants and 403 checks.",
 };
 
 export function LoginView({ users, onAuthenticated }: LoginViewProps) {
@@ -40,7 +40,9 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setError(data.error ?? "Unable to sign in. Please choose another account.");
+        setError(
+          data.error ?? "Unable to sign in. Choose another workspace account."
+        );
         return;
       }
       onAuthenticated();
@@ -78,38 +80,57 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
   };
 
   return (
-    <main
-      id="main-content"
-      className="min-h-dvh bg-gradient-to-b from-slate-50 via-white to-indigo-50/40 px-4 py-10 sm:px-6 lg:py-16"
-    >
-      <div className="mx-auto max-w-5xl">
-        <div className="mb-10 flex flex-col items-center text-center">
-          <div className="mb-4 flex h-13 w-13 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-600/20">
-            <FileText className="h-7 w-7" aria-hidden="true" />
+    <div className="min-h-dvh bg-[#fafafa]">
+      {/* Quiet Top Bar */}
+      <header className="border-b border-zinc-200/80 bg-white">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-zinc-900 text-white">
+              <FileText
+                className="h-4 w-4"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </span>
+            <span
+              translate="no"
+              className="text-[15px] font-medium tracking-tight text-zinc-900"
+            >
+              Ajaia Docs
+            </span>
           </div>
-          <h1
-            translate="no"
-            className="text-3xl font-bold tracking-tight text-balance text-slate-900 sm:text-4xl"
-          >
-            Ajaia Docs
+          <span className="text-xs text-zinc-500">
+            Collaborative document workspace
+          </span>
+        </div>
+      </header>
+
+      <main
+        id="main-content"
+        className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:py-16"
+      >
+        <div className="max-w-2xl">
+          <h1 className="text-3xl font-medium tracking-tight text-balance text-zinc-900 sm:text-4xl">
+            Structured documents with calm formatting and explicit access
+            control
           </h1>
-          <p className="mt-2.5 max-w-xl text-base leading-relaxed text-pretty text-slate-600">
-            A focused collaborative document editor with structured rich-text
-            persistence,{" "}
+          <p className="mt-3 text-[15px] leading-relaxed text-zinc-600">
+            Draft rich-text specs, import{" "}
             <code
               translate="no"
-              className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-800"
+              className="font-mono-meta rounded border border-zinc-200/90 bg-white px-1.5 py-0.5 text-xs text-zinc-800"
             >
               .txt
             </code>{" "}
-            &amp;{" "}
+            and{" "}
             <code
               translate="no"
-              className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-800"
+              className="font-mono-meta rounded border border-zinc-200/90 bg-white px-1.5 py-0.5 text-xs text-zinc-800"
             >
               .md
             </code>{" "}
-            file import, and role-aware sharing.
+            files into editable blocks, and share documents with edit or
+            view-only permissions.
           </p>
         </div>
 
@@ -117,39 +138,32 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
           {error ? (
             <div
               role="alert"
-              className="mx-auto mb-6 max-w-2xl rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
+              className="mt-6 max-w-2xl rounded-lg border border-red-200 bg-red-50/70 px-4 py-2.5 text-sm text-red-700"
             >
               {error}
             </div>
           ) : null}
         </div>
 
-        <div className="grid gap-8 lg:grid-cols-12">
-          {/* Instant Reviewer Switcher Cards */}
+        <div className="mt-10 grid items-start gap-8 lg:grid-cols-12">
+          {/* Left: Seeded Workspace Accounts */}
           <section
             aria-labelledby="quick-signin-heading"
-            className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 lg:col-span-7"
+            className="lg:col-span-7"
           >
-            <div className="mb-5">
-              <div className="flex items-center gap-2">
-                <Sparkles
-                  className="h-4 w-4 text-indigo-600"
-                  aria-hidden="true"
-                />
-                <h2
-                  id="quick-signin-heading"
-                  className="text-lg font-bold text-slate-900"
-                >
-                  Choose a Seeded Workspace Account
-                </h2>
-              </div>
-              <p className="mt-1 text-sm text-slate-600">
-                Select any account for instant 1-click entry. Switch accounts
-                anytime from the top bar to test sharing &amp; permissions.
-              </p>
+            <div className="mb-3 flex items-baseline justify-between gap-2">
+              <h2
+                id="quick-signin-heading"
+                className="text-sm font-medium text-zinc-900"
+              >
+                Workspace accounts
+              </h2>
+              <span className="text-xs text-zinc-500">
+                1-click entry · switch anytime in header
+              </span>
             </div>
 
-            <div className="space-y-3">
+            <div className="divide-y divide-zinc-200/70 overflow-hidden rounded-xl border border-zinc-200/80 bg-white">
               {users.map((user) => {
                 const isLoading = loadingUserId === user.id;
                 return (
@@ -159,35 +173,35 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
                     disabled={loadingUserId !== null || formLoading}
                     onClick={() => handleQuickSignIn(user.id)}
                     data-testid={`demo-login-${user.email}`}
-                    className="pressable group flex w-full items-start justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 text-left hover:border-indigo-300 hover:bg-indigo-50/40 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none disabled:opacity-60"
+                    className="pressable group flex w-full items-center justify-between gap-4 px-5 py-4 text-left hover:bg-zinc-50/90 focus-visible:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-900 focus-visible:outline-none disabled:opacity-60"
                   >
                     <div className="flex min-w-0 items-start gap-3.5">
-                      <UserAvatar
-                        name={user.name}
-                        color={user.avatarColor}
-                        size="md"
-                      />
+                      <UserAvatar name={user.name} size="md" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-slate-900">
+                          <span className="text-sm font-medium text-zinc-900">
                             {user.name}
                           </span>
-                          <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200">
+                          <span className="rounded border border-zinc-200/80 bg-zinc-50 px-1.5 py-0.5 text-[11px] text-zinc-600">
                             {user.roleTitle}
                           </span>
                         </div>
-                        <p className="mt-0.5 truncate text-xs font-medium text-slate-500">
+                        <p className="font-mono-meta mt-0.5 truncate text-xs text-zinc-500">
                           {user.email}
                         </p>
-                        <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                        <p className="mt-1.5 text-xs leading-relaxed text-zinc-500">
                           {ACCOUNT_DESCRIPTIONS[user.email] ??
                             "Seeded collaborator account for testing document ownership and sharing."}
                         </p>
                       </div>
                     </div>
-                    <span className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-600 shadow-2xs ring-1 ring-slate-200 transition-colors group-hover:bg-indigo-600 group-hover:text-white group-hover:ring-indigo-600">
-                      {isLoading ? "Entering…" : "Enter"}
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-zinc-500 transition-colors group-hover:text-zinc-900">
+                      <span>{isLoading ? "Entering…" : "Enter"}</span>
+                      <ArrowRight
+                        className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
                     </span>
                   </button>
                 );
@@ -195,42 +209,38 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
             </div>
           </section>
 
-          {/* Standard Email + Password Form */}
+          {/* Right: Standard Email + Password Form */}
           <section
             aria-labelledby="credentials-signin-heading"
-            className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-7 lg:col-span-5"
+            className="lg:col-span-5"
           >
-            <div>
-              <div className="flex items-center gap-2">
-                <KeyRound
-                  className="h-4 w-4 text-slate-700"
-                  aria-hidden="true"
-                />
-                <h2
-                  id="credentials-signin-heading"
-                  className="text-lg font-bold text-slate-900"
-                >
-                  Sign In with Email &amp; Password
-                </h2>
-              </div>
-              <p className="mt-1 text-sm text-slate-600">
+            <div className="mb-3">
+              <h2
+                id="credentials-signin-heading"
+                className="text-sm font-medium text-zinc-900"
+              >
+                Sign in with credentials
+              </h2>
+            </div>
+
+            <div className="rounded-xl border border-zinc-200/80 bg-white p-6">
+              <p className="text-xs leading-relaxed text-zinc-500">
                 All 4 seeded accounts share the review password{" "}
                 <code
                   translate="no"
-                  className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-800"
+                  className="font-mono-meta rounded border border-zinc-200/80 bg-zinc-50 px-1.5 py-0.5 text-[11px] text-zinc-800"
                 >
                   {DEMO_PASSWORD}
                 </code>
-                .
               </p>
 
               <form onSubmit={handlePasswordSubmit} className="mt-5 space-y-4">
                 <div>
                   <label
                     htmlFor="login-email"
-                    className="block text-xs font-semibold tracking-wide text-slate-700 uppercase"
+                    className="block text-xs font-medium text-zinc-700"
                   >
-                    Email Address
+                    Email address
                   </label>
                   <input
                     id="login-email"
@@ -244,15 +254,15 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="alex@ajaia-demo.dev…"
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/25 focus-visible:outline-none"
+                    placeholder="alex@ajaia-demo.dev"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900/15 focus-visible:outline-none"
                   />
                 </div>
 
                 <div>
                   <label
                     htmlFor="login-password"
-                    className="block text-xs font-semibold tracking-wide text-slate-700 uppercase"
+                    className="block text-xs font-medium text-zinc-700"
                   >
                     Password
                   </label>
@@ -264,38 +274,35 @@ export function LoginView({ users, onAuthenticated }: LoginViewProps) {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter password…"
-                    className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500/25 focus-visible:outline-none"
+                    placeholder="Password"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-zinc-200 bg-white px-3 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900/15 focus-visible:outline-none"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={formLoading || loadingUserId !== null}
-                  className="pressable flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-slate-800 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
+                  className="pressable flex h-10 w-full items-center justify-center rounded-lg bg-zinc-900 px-4 text-sm font-medium text-white hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2 focus-visible:outline-none disabled:opacity-60"
                 >
-                  {formLoading ? "Signing in…" : "Sign In with Credentials"}
+                  {formLoading ? "Signing in…" : "Sign in"}
                 </button>
               </form>
-            </div>
 
-            <div className="mt-6 rounded-xl border border-slate-200/70 bg-slate-50 p-4 text-xs text-slate-600">
-              <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                <ShieldCheck
-                  className="h-4 w-4 text-emerald-600"
+              <div className="mt-5 flex items-start gap-2.5 border-t border-zinc-100 pt-4 text-xs leading-relaxed text-zinc-500">
+                <Lock
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-400"
+                  strokeWidth={1.5}
                   aria-hidden="true"
                 />
-                Session &amp; Access Security
+                <span>
+                  HTTP-only HMAC session cookies with constant-time credential
+                  verification and server-enforced access checks.
+                </span>
               </div>
-              <p className="mt-1 leading-relaxed">
-                Sessions use HMAC-signed HTTP-only cookies with constant-time
-                verification. Every document read, edit, import, and share
-                mutation enforces ownership and role permissions on the server.
-              </p>
             </div>
           </section>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

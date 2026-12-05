@@ -1,3 +1,5 @@
+import { unzipSync, strFromU8 } from "fflate";
+import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { assertSameOrigin } from "@/lib/api-helpers";
 import {
@@ -7,6 +9,11 @@ import {
   verifySessionToken,
 } from "@/lib/auth";
 import {
+  buildExportFileName,
+  generateDocumentExport,
+  isValidExportFormat,
+} from "@/lib/document-export";
+import {
   countWordsAndChars,
   importedFileToTipTap,
   markdownToTipTap,
@@ -14,6 +21,7 @@ import {
 import { DEMO_PASSWORD, SEEDED_USERS } from "@/lib/seed-data";
 import { InMemoryDocumentStore } from "@/lib/store/memory-store";
 import { StoreError } from "@/lib/store/types";
+import { extractHeadingsFromTipTap } from "@/lib/toc";
 import {
   deriveTitleFromFileName,
   MAX_UPLOAD_BYTES,
@@ -332,6 +340,173 @@ describe("Ajaia Docs — Core Document, Upload, Auth & Sharing Workflows", () =>
       expect(() => assertSameOrigin(forgedReq)).toThrowError(
         /Cross-origin state mutation blocked/
       );
+    });
+  });
+
+  describe("5. Live Table of Contents heading outline extraction", () => {
+    it("extracts H1, H2, and H3 headings in document order while preserving DOM heading indices", () => {
+      expect(extractHeadingsFromTipTap(null)).toEqual([]);
+
+      const doc = {
+        type: "doc" as const,
+        content: [
+          {
+            type: "heading",
+            attrs: { level: 1 },
+            content: [{ type: "text", text: "Executive Overview" }],
+          },
+          {
+            type: "paragraph",
+            content: [{ type: "text", text: "Introductory paragraph." }],
+          },
+          {
+            // Empty heading still renders a DOM <h2> element; index tracking must stay aligned
+            type: "heading",
+            attrs: { level: 2 },
+            content: [{ type: "text", text: "   " }],
+          },
+          {
+            type: "heading",
+            attrs: { level: 2 },
+            content: [
+              { type: "text", text: "Core " },
+              { type: "text", marks: [{ type: "bold" }], text: "Architecture" },
+            ],
+          },
+          {
+            type: "heading",
+            attrs: { level: 3 },
+            content: [{ type: "text", text: "Access Control Matrix" }],
+          },
+        ],
+      };
+
+      expect(extractHeadingsFromTipTap(doc)).toEqual([
+        { index: 0, level: 1, text: "Executive Overview" },
+        { index: 2, level: 2, text: "Core Architecture" },
+        { index: 3, level: 3, text: "Access Control Matrix" },
+      ]);
+    });
+  });
+
+  describe("6. Multi-format document export (PDF, DOCX, Markdown, TXT, HTML)", () => {
+    const sampleDoc = {
+      type: "doc" as const,
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 1 },
+          content: [{ type: "text", text: "Export Specification" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            { type: "text", text: "Supports " },
+            { type: "text", marks: [{ type: "bold" }], text: "PDF" },
+            { type: "text", text: ", " },
+            { type: "text", marks: [{ type: "italic" }], text: "Word" },
+            { type: "text", text: ", and " },
+            {
+              type: "text",
+              marks: [{ type: "underline" }],
+              text: "Markdown",
+            },
+            { type: "text", text: " → ⌘S 🚀." },
+          ],
+        },
+        {
+          type: "bulletList",
+          content: [
+            {
+              type: "listItem",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Vector PDF typesetting" }],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          type: "orderedList",
+          content: [
+            {
+              type: "listItem",
+              content: [
+                {
+                  type: "paragraph",
+                  content: [{ type: "text", text: "Authenticate request" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const meta = {
+      title: "Ajaia Export & Print Spec!",
+      ownerName: "Alex Rivera",
+      updatedAt: "2026-12-05T12:00:00.000Z",
+    };
+
+    it("generates valid vector PDF bytes with metadata and Unicode fallback safety", async () => {
+      expect(isValidExportFormat("pdf")).toBe(true);
+      expect(isValidExportFormat("exe")).toBe(false);
+      expect(buildExportFileName(meta.title, "pdf")).toBe(
+        "ajaia-export-print-spec.pdf"
+      );
+
+      const pdfExport = await generateDocumentExport("pdf", sampleDoc, meta);
+      expect(pdfExport.mimeType).toBe("application/pdf");
+      expect(pdfExport.fileName).toBe("ajaia-export-print-spec.pdf");
+
+      const headerAscii = new TextDecoder().decode(pdfExport.bytes.slice(0, 5));
+      expect(headerAscii).toBe("%PDF-");
+
+      const parsedPdf = await PDFDocument.load(pdfExport.bytes);
+      expect(parsedPdf.getPageCount()).toBeGreaterThanOrEqual(1);
+      expect(parsedPdf.getTitle()).toBe("Ajaia Export & Print Spec!");
+      expect(parsedPdf.getAuthor()).toBe("Alex Rivera");
+    });
+
+    it("generates valid DOCX, Markdown, Plain Text, and standalone HTML exports", async () => {
+      // DOCX (OpenXML ZIP)
+      const docxExport = await generateDocumentExport("docx", sampleDoc, meta);
+      expect(docxExport.fileName).toBe("ajaia-export-print-spec.docx");
+      expect(docxExport.bytes[0]).toBe(0x50); // 'P'
+      expect(docxExport.bytes[1]).toBe(0x4b); // 'K'
+      const unzipped = unzipSync(docxExport.bytes);
+      expect(unzipped["word/document.xml"]).toBeDefined();
+      const wordXml = strFromU8(unzipped["word/document.xml"]);
+      expect(wordXml).toContain("Export Specification");
+      expect(wordXml).toContain("<w:b/>");
+      expect(wordXml).toContain('<w:u w:val="single"/>');
+
+      // Markdown (.md) — round-trips back into TipTap cleanly
+      const mdExport = await generateDocumentExport("md", sampleDoc, meta);
+      const mdText = new TextDecoder().decode(mdExport.bytes);
+      expect(mdText).toContain("# Ajaia Export & Print Spec!");
+      expect(mdText).toContain("**PDF**");
+      expect(mdText).toContain("*Word*");
+      expect(mdText).toContain("__Markdown__");
+      expect(mdText).toContain("- Vector PDF typesetting");
+      expect(mdText).toContain("1. Authenticate request");
+      expect(markdownToTipTap(mdText).content.length).toBeGreaterThanOrEqual(4);
+
+      // Plain Text (.txt)
+      const txtExport = await generateDocumentExport("txt", sampleDoc, meta);
+      const txtString = new TextDecoder().decode(txtExport.bytes);
+      expect(txtString).toContain("Ajaia Export & Print Spec!");
+      expect(txtString).toContain("• Vector PDF typesetting");
+
+      // HTML (.html)
+      const htmlExport = await generateDocumentExport("html", sampleDoc, meta);
+      const htmlString = new TextDecoder().decode(htmlExport.bytes);
+      expect(htmlString).toContain("<!DOCTYPE html>");
+      expect(htmlString).toContain("<strong>PDF</strong>");
+      expect(htmlString).toContain("<u>Markdown</u>");
     });
   });
 });

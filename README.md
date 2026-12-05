@@ -25,8 +25,17 @@ A lightweight collaborative document editor inspired by Google Docs, built as a 
 
 3. **Role-Aware Sharing & Ownership Distinction**
    - Document owners can grant or revoke access for other workspace users with **`Can edit`** or **`Can view`** permissions.
-   - Clear UI distinction between **Owned by me** and **Shared with me** (`Shared · Can edit` vs `Shared · View only`) on both the workspace dashboard and editor header.
+   - Clear UI distinction between **Owned by me** and **Shared with me** (`Shared · Edit` vs `Shared · View`) on both the workspace dashboard and editor header.
    - Enforced on both client and server: `View only` collaborators see a locked read-only canvas and receive `403 Forbidden` on write attempts; unshared users receive `403 Access Restricted`.
+
+4. **Multi-Format Export & Download (`.pdf`, `.docx`, `.md`, `.txt`, `.html` & Print)**
+   - Export any accessible document directly from the editor's **Export** menu (`GET /api/documents/[id]/export?format=pdf|docx|md|txt|html`) or 1-click **Download PDF** on workspace cards.
+   - Includes a vector-typeset multi-page **PDF** generator (`pdf-lib`), OpenXML **Word (`.docx`)**, round-trippable **Markdown (`.md`)**, **Plain text (`.txt`)**, standalone styled **HTML (`.html`)**, and clean `@media print` support.
+
+5. **Toggle-able 3-Pane Editor Workspace**
+   - **Left Panel:** Live **Table of contents** (`H1` / `H2` / `H3` outline with scroll tracking and jump-to-section).
+   - **Right Panel:** **Comments** panel (*Coming soon*).
+   - Both panels can be hidden or shown independently for a spacious, distraction-free writing canvas.
 
 ---
 
