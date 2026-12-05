@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380" role="img" aria-label="Ajaia Docs — Collaborative Rich-Text Document Workspace">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#09090B"/>
+      <stop offset="55%" stop-color="#111114"/>
+      <stop offset="100%" stop-color="#18181B"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1200" height="380" rx="20" fill="url(#bgGrad)"/>
+  <rect width="1200" height="380" rx="20" fill="url(#grid)"/>
+  <rect x="1" y="1" width="1198" height="378" rx="19" fill="none" stroke="#27272A" stroke-width="1.5"/>
+
+  <!-- Left Column: Brand & Value Proposition -->
+  <g transform="translate(64, 54)">
+    <!-- Top Pill -->
+    <rect x="0" y="0" width="286" height="30" rx="15" fill="#18181B" stroke="#3F3F46" stroke-width="1"/>
+    <circle cx="18" cy="15" r="4.5" fill="#10B981"/>
+    <text x="32" y="19.5" fill="#E4E4E7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="11.5" font-weight="600" letter-spacing="0.8">LIVE COLLABORATIVE WORKSPACE</text>
+
+    <!-- Brand Mark + Title -->
+    <g transform="translate(0, 52)">
+      <rect x="0" y="0" width="52" height="52" rx="13" fill="#FFFFFF"/>
+      <path d="M16 15h20M16 23h20M16 31h13" stroke="#09090B" stroke-width="2.8" stroke-linecap="round"/>
+      <circle cx="36" cy="33" r="4" fill="#2563EB"/>
+      <text x="68" y="38" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="42" font-weight="800" letter-spacing="-1">Ajaia Docs</text>
+    </g>
+
+    <!-- Subtitle -->
+    <text x="0" y="138" fill="#A1A1AA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="17" font-weight="400">
+      Full-stack collaborative rich-text document editor with real-time multi-device
+    </text>
+    <text x="0" y="164" fill="#A1A1AA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="17" font-weight="400">
+      cursors, role-based sharing, inline comments, version history &amp; multi-format export.
+    </text>
+
+    <!-- Tech Stack Pills -->
+    <g transform="translate(0, 198)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12.5" font-weight="600">
+      <rect x="0" y="0" width="102" height="32" rx="8" fill="#27272A" stroke="#3F3F46"/>
+      <text x="51" y="20.5" fill="#FAFAFA" text-anchor="middle">Next.js 16</text>
+
+      <rect x="112" y="0" width="106" height="32" rx="8" fill="#27272A" stroke="#3F3F46"/>
+      <text x="165" y="20.5" fill="#FAFAFA" text-anchor="middle">TypeScript 5</text>
+
+      <rect x="228" y="0" width="96" height="32" rx="8" fill="#27272A" stroke="#3F3F46"/>
+      <text x="276" y="20.5" fill="#FAFAFA" text-anchor="middle">TipTap v3</text>
+
+      <rect x="334" y="0" width="152" height="32" rx="8" fill="#27272A" stroke="#3F3F46"/>
+      <text x="410" y="20.5" fill="#FAFAFA" text-anchor="middle">Supabase + RLS</text>
+
+      <rect x="496" y="0" width="122" height="32" rx="8" fill="#27272A" stroke="#3F3F46"/>
+      <text x="557" y="20.5" fill="#FAFAFA" text-anchor="middle">19/19 Vitest</text>
+    </g>
+
+    <!-- Bottom Metrics Strip -->
+    <g transform="translate(0, 254)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" fill="#71717A">
+      <text x="0" y="14"><tspan fill="#FAFAFA" font-weight="700">6</tspan> RLS-Protected Tables</text>
+      <text x="155" y="14">·</text>
+      <text x="172" y="14"><tspan fill="#FAFAFA" font-weight="700">5</tspan> Export Formats (PDF, DOCX, MD, TXT, HTML)</text>
+      <text x="472" y="14">·</text>
+      <text x="488" y="14"><tspan fill="#10B981" font-weight="700">0</tspan> Audit Vulnerabilities</text>
+    </g>
+  </g>
+
+  <!-- Right Column: Floating Live Collaboration Preview Card -->
+  <g transform="translate(724, 44)">
+    <rect x="0" y="0" width="420" height="292" rx="14" fill="url(#cardGrad)" stroke="#E4E4E7" stroke-width="1.5"/>
+
+    <!-- Window Chrome -->
+    <rect x="0" y="0" width="420" height="42" rx="14" fill="#F4F4F5"/>
+    <rect x="0" y="28" width="420" height="14" fill="#F4F4F5"/>
+    <line x1="0" y1="42" x2="420" y2="42" stroke="#E4E4E7" stroke-width="1"/>
+    <circle cx="20" cy="21" r="5" fill="#D4D4D8"/>
+    <circle cx="36" cy="21" r="5" fill="#D4D4D8"/>
+    <circle cx="52" cy="21" r="5" fill="#D4D4D8"/>
+    <text x="74" y="25" fill="#18181B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="12" font-weight="600">Q4 Product Launch Brief</text>
+
+    <!-- Live Collaborator Avatars -->
+    <g transform="translate(292, 10)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="9.5" font-weight="700">
+      <circle cx="14" cy="11" r="11" fill="#2563EB"/>
+      <text x="14" y="14.5" fill="#FFFFFF" text-anchor="middle">SC</text>
+      <circle cx="38" cy="11" r="11" fill="#9333EA"/>
+      <text x="38" y="14.5" fill="#FFFFFF" text-anchor="middle">PP</text>
+      <circle cx="62" cy="11" r="11" fill="#059669"/>
+      <text x="62" y="14.5" fill="#FFFFFF" text-anchor="middle">OF</text>
+      <rect x="80" y="2" width="34" height="18" rx="9" fill="#18181B"/>
+      <text x="97" y="14" fill="#FFFFFF" text-anchor="middle">Live</text>
+    </g>
+
+    <!-- Document Canvas Content -->
+    <g transform="translate(28, 66)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif">
+      <text x="0" y="18" fill="#09090B" font-size="18" font-weight="800" letter-spacing="-0.3">Launch Readiness Goals</text>
+
+      <!-- Highlighted selection by Sam -->
+      <rect x="116" y="32" width="142" height="18" rx="3" fill="#2563EB" fill-opacity="0.16"/>
+      <text x="0" y="45" fill="#3F3F46" font-size="12.5">Real-time sync across Mac, iPhone &amp; Linux</text>
+
+      <!-- Sam Chen Cursor + Flag -->
+      <line x1="258" y1="30" x2="258" y2="51" stroke="#2563EB" stroke-width="2.2"/>
+      <rect x="258" y="15" width="96" height="17" rx="4" fill="#2563EB"/>
+      <text x="306" y="26.5" fill="#FFFFFF" font-size="9.5" font-weight="700" text-anchor="middle">Sam Chen · Mac</text>
+
+      <!-- Bullet Items -->
+      <circle cx="6" cy="74" r="2.5" fill="#18181B"/>
+      <text x="18" y="78" fill="#27272A" font-size="12.5">Structured TipTap JSON with auto-save</text>
+
+      <circle cx="6" cy="100" r="2.5" fill="#18181B"/>
+      <text x="18" y="104" fill="#27272A" font-size="12.5">Role-enforced Owner / Editor / Viewer RBAC</text>
+
+      <!-- Priya Patel Cursor on iPhone -->
+      <line x1="202" y1="116" x2="202" y2="136" stroke="#9333EA" stroke-width="2.2"/>
+      <circle cx="6" cy="126" r="2.5" fill="#18181B"/>
+      <text x="18" y="130" fill="#27272A" font-size="12.5">One-click PDF &amp; DOCX vector export</text>
+      <rect x="202" y="136" width="112" height="17" rx="4" fill="#9333EA"/>
+      <text x="258" y="147.5" fill="#FFFFFF" font-size="9.5" font-weight="700" text-anchor="middle">Priya Patel · iPhone</text>
+
+      <!-- Bottom Status Pill Bar -->
+      <g transform="translate(0, 174)">
+        <rect x="0" y="0" width="364" height="34" rx="8" fill="#F4F4F5" stroke="#E4E4E7"/>
+        <circle cx="16" cy="17" r="4" fill="#059669"/>
+        <text x="28" y="21" fill="#27272A" font-size="11" font-weight="600">Saved · Checkpoint v4</text>
+        <text x="228" y="21" fill="#71717A" font-size="11" font-weight="500">PDF · DOCX · MD · TXT</text>
+      </g>
+    </g>
+  </g>
+</svg>
