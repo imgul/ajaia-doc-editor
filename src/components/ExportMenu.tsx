@@ -66,6 +66,7 @@ interface ExportMenuProps {
   documentTitle: string;
   onBeforeExport?: () => Promise<void>;
   onExportError?: (message: string) => void;
+  testId?: string;
 }
 
 interface ExportMenuItem {
@@ -123,6 +124,7 @@ export function ExportMenu({
   documentTitle,
   onBeforeExport,
   onExportError,
+  testId = "export-menu-button",
 }: ExportMenuProps) {
   const [open, setOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<ExportFormat | null>(
@@ -199,7 +201,7 @@ export function ExportMenu({
         aria-expanded={open}
         aria-label="Export or download document"
         title="Export or download document"
-        data-testid="export-menu-button"
+        data-testid={testId}
         className="pressable inline-flex h-8 items-center gap-1.5 rounded-lg border border-zinc-200/90 bg-white px-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none disabled:opacity-60"
       >
         {exportingFormat ? (
@@ -230,7 +232,7 @@ export function ExportMenu({
           role="menu"
           aria-label="Export document formats"
           data-testid="export-menu-popover"
-          className="animate-popover-in absolute right-0 z-40 mt-2 w-64 overscroll-contain rounded-xl border border-zinc-200/90 bg-white p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
+          className="animate-popover-in absolute right-0 z-50 mt-2 w-64 max-w-[calc(100vw-1.5rem)] overscroll-contain rounded-xl border border-zinc-200/90 bg-white p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.06)]"
         >
           <p className="px-2.5 pt-1.5 pb-1 text-xs text-zinc-500">
             Download as

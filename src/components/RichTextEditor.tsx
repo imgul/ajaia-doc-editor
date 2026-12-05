@@ -64,7 +64,7 @@ function ToolbarButton({
         e.preventDefault();
       }}
       onClick={onClick}
-      className={`pressable inline-flex h-8 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none ${
+      className={`pressable inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:outline-none sm:px-2 ${
         active
           ? "bg-zinc-900 text-white"
           : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
@@ -115,7 +115,7 @@ function FormattingToolbar({ editor }: { editor: Editor | null }) {
     <div
       role="toolbar"
       aria-label="Text formatting"
-      className="flex flex-wrap items-center gap-0.5"
+      className="no-scrollbar flex flex-nowrap items-center gap-0.5 overflow-x-auto sm:flex-wrap sm:overflow-visible"
     >
       <ToolbarButton
         title="Undo (Ctrl+Z)"
@@ -132,7 +132,10 @@ function FormattingToolbar({ editor }: { editor: Editor | null }) {
         <Redo2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
       </ToolbarButton>
 
-      <span className="mx-1.5 h-4 w-px bg-zinc-200" aria-hidden="true" />
+      <span
+        className="mx-1 h-4 w-px shrink-0 bg-zinc-200 sm:mx-1.5"
+        aria-hidden="true"
+      />
 
       <ToolbarButton
         title="Normal paragraph text"
@@ -141,7 +144,7 @@ function FormattingToolbar({ editor }: { editor: Editor | null }) {
         onClick={() => editor?.chain().focus().setParagraph().run()}
       >
         <Pilcrow className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-        <span className="hidden sm:inline">Body</span>
+        <span className="hidden md:inline">Body</span>
       </ToolbarButton>
       <ToolbarButton
         title="Heading 1"
@@ -174,7 +177,10 @@ function FormattingToolbar({ editor }: { editor: Editor | null }) {
         <Heading3 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
       </ToolbarButton>
 
-      <span className="mx-1.5 h-4 w-px bg-zinc-200" aria-hidden="true" />
+      <span
+        className="mx-1 h-4 w-px shrink-0 bg-zinc-200 sm:mx-1.5"
+        aria-hidden="true"
+      />
 
       <ToolbarButton
         title="Bold (Ctrl+B)"
@@ -205,7 +211,10 @@ function FormattingToolbar({ editor }: { editor: Editor | null }) {
         />
       </ToolbarButton>
 
-      <span className="mx-1.5 h-4 w-px bg-zinc-200" aria-hidden="true" />
+      <span
+        className="mx-1 h-4 w-px shrink-0 bg-zinc-200 sm:mx-1.5"
+        aria-hidden="true"
+      />
 
       <ToolbarButton
         title="Bulleted list"
@@ -226,7 +235,10 @@ function FormattingToolbar({ editor }: { editor: Editor | null }) {
         <span className="hidden xl:inline">Numbered</span>
       </ToolbarButton>
 
-      <span className="mx-1.5 h-4 w-px bg-zinc-200" aria-hidden="true" />
+      <span
+        className="mx-1 h-4 w-px shrink-0 bg-zinc-200 sm:mx-1.5"
+        aria-hidden="true"
+      />
 
       <ToolbarButton
         title="Clear formatting"
@@ -288,12 +300,12 @@ export function RichTextEditor({
 
   return (
     <div
-      className={`mx-auto w-full pb-16 transition-[max-width] duration-200 ${
+      className={`mx-auto w-full pb-12 sm:pb-16 transition-[max-width] duration-200 ${
         spacious ? "max-w-4xl" : "max-w-3xl"
       }`}
     >
-      {/* Sticky Minimalist Formatting Toolbar */}
-      <div className="sticky top-[57px] z-20 mb-4 rounded-xl border border-zinc-200/80 bg-white/95 px-2.5 py-1.5 backdrop-blur-xs">
+      {/* Sticky Minimalist Formatting Toolbar (accounts for 2-row mobile header vs 1-row md+ header) */}
+      <div className="sticky top-[93px] z-20 mb-3 rounded-xl border border-zinc-200/80 bg-white/95 px-2 py-1.5 backdrop-blur-xs sm:mb-4 sm:px-2.5 md:top-[57px]">
         {editable ? (
           <FormattingToolbar editor={editor} />
         ) : (
@@ -304,27 +316,28 @@ export function RichTextEditor({
               aria-hidden="true"
             />
             <span>
-              View-only access — formatting and edits are disabled for this
-              account
+              View-only access — formatting and edits are disabled
             </span>
           </div>
         )}
       </div>
 
       {/* Editorial Paper Sheet */}
-      <div className="rounded-xl border border-zinc-200/80 bg-white px-7 py-9 sm:px-14 sm:py-12">
+      <div className="rounded-xl border border-zinc-200/80 bg-white px-5 py-6 sm:px-12 sm:py-10 lg:px-14 lg:py-12">
         <div className="tiptap-editor" data-testid="tiptap-editor-canvas">
           <EditorContent editor={editor} />
         </div>
 
-        <div className="font-mono-meta tabular-nums mt-12 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-4 text-[11px] text-zinc-400">
-          <span>
+        <div className="font-mono-meta tabular-nums mt-8 flex items-center justify-between gap-2 border-t border-zinc-100 pt-3.5 text-[11px] text-zinc-400 sm:mt-12 sm:pt-4">
+          <span className="truncate">
             {stats.words} {stats.words === 1 ? "word" : "words"} ·{" "}
             {stats.characters}{" "}
             {stats.characters === 1 ? "character" : "characters"}
             {stats.words > 0 ? ` · ~${readingMinutes} min read` : ""}
           </span>
-          <span translate="no">TipTap JSON</span>
+          <span translate="no" className="hidden shrink-0 sm:inline">
+            TipTap JSON
+          </span>
         </div>
       </div>
     </div>
