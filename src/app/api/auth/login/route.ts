@@ -10,11 +10,17 @@ import {
   handleApiError,
   PRIVATE_NO_STORE_HEADERS,
 } from "@/lib/api-helpers";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getDocumentStore, StoreError } from "@/lib/store";
 
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    enforceRateLimit(request, {
+      bucket: "auth:login",
+      limit: 25,
+      windowMs: 60_000,
+    });
 
     const body = (await request.json().catch(() => null)) as {
       email?: string;

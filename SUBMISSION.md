@@ -17,7 +17,7 @@
 4. **[`AI_WORKFLOW.md`](./AI_WORKFLOW.md)** — Practical note detailing AI tools & skills used, where AI sped up delivery, what AI-generated patterns were modified/rejected and why, and how correctness was verified.
 5. **[`SUBMISSION.md`](./SUBMISSION.md)** — Complete submission manifest, live URL, seeded test credentials, feature matrix, and scope notes.
 6. **[`VIDEO_LINK.txt`](./VIDEO_LINK.txt)** — Walkthrough video URL text file.
-7. **[`supabase/`](./supabase/)** — Reproducible schema & security migrations (`001_initial_schema.sql`, `002_security_and_index_optimizations.sql`, `003_comments_versions_and_presence.sql`) and reviewer seed script (`seed.sql`).
+7. **[`supabase/`](./supabase/)** — Reproducible schema & security migrations (`001_initial_schema.sql`, `002_security_and_index_optimizations.sql`, `003_comments_versions_and_presence.sql`, `004_fk_indexes_and_constraints.sql`) and reviewer seed script (`seed.sql`).
 8. **[`samples/`](./samples/)** — Ready-to-upload `.md` and `.txt` sample files (`product-roadmap-sample.md`, `meeting-notes-sample.txt`).
 
 ---

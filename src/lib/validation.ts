@@ -5,6 +5,8 @@ export const MAX_COMMENT_LENGTH = 2000;
 export const MAX_QUOTE_LENGTH = 280;
 export const MAX_CHECKPOINT_REASON_LENGTH = 120;
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB
+export const MAX_TIPTAP_DEPTH = 16;
+export const MAX_TIPTAP_NODES = 10_000;
 export const ALLOWED_UPLOAD_EXTENSIONS = [".txt", ".md"] as const;
 
 export type ValidationResult<T> =
@@ -42,6 +44,40 @@ export function validateTipTapContent(rawContent: unknown): ValidationResult<Tip
       ok: false,
       error: 'Document content must have root shape { type: "doc", content: [...] }.',
     };
+  }
+
+  // Guard recursive tree walkers against deeply nested or oversized JSON payloads
+  let visitedNodes = 0;
+  function validateNodes(nodes: unknown[], depth: number): string | null {
+    if (depth > MAX_TIPTAP_DEPTH) {
+      return `Document content exceeds the maximum nesting depth of ${MAX_TIPTAP_DEPTH}.`;
+    }
+    for (const item of nodes) {
+      visitedNodes += 1;
+      if (visitedNodes > MAX_TIPTAP_NODES) {
+        return `Document content exceeds the maximum node count of ${MAX_TIPTAP_NODES}.`;
+      }
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        return "Each TipTap content entry must be a JSON node object.";
+      }
+      const nodeObj = item as Record<string, unknown>;
+      if (typeof nodeObj.type !== "string" || !nodeObj.type.trim()) {
+        return "Each TipTap node must include a non-empty string type.";
+      }
+      if (nodeObj.content !== undefined) {
+        if (!Array.isArray(nodeObj.content)) {
+          return "TipTap node content property must be an array when present.";
+        }
+        const childErr = validateNodes(nodeObj.content, depth + 1);
+        if (childErr) return childErr;
+      }
+    }
+    return null;
+  }
+
+  const treeError = validateNodes(candidate.content, 1);
+  if (treeError) {
+    return { ok: false, error: treeError };
   }
 
   return {

@@ -13,11 +13,29 @@ const DUMMY_PASSWORD_HASH = hashPassword(
   "0123456789abcdef"
 );
 
+const MIN_PRODUCTION_SECRET_LENGTH = 16;
+
 function getSessionSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    "ajaia-docs-default-dev-session-secret-change-in-prod-2026"
-  );
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured) {
+    if (
+      process.env.NODE_ENV === "production" &&
+      configured.length < MIN_PRODUCTION_SECRET_LENGTH
+    ) {
+      throw new Error(
+        "SESSION_SECRET must be at least 16 characters in production."
+      );
+    }
+    return configured;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SESSION_SECRET environment variable is required in production."
+    );
+  }
+
+  return "ajaia-docs-default-dev-session-secret-change-in-prod-2026";
 }
 
 function constantTimeCompareStrings(a: string, b: string): boolean {

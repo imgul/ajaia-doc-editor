@@ -65,7 +65,7 @@ import {
 
 export const PRESENCE_TTL_MS = 35_000;
 export const AUTOSAVE_COALESCE_MS = 180_000;
-const MAX_VERSIONS_PER_DOC = 50;
+export const MAX_VERSIONS_PER_DOC = 50;
 
 interface PresenceEntry {
   documentId: string;
@@ -99,7 +99,7 @@ function normalizePersistedState(raw?: Partial<PersistedState>): PersistedState 
   const documents = raw.documents ?? structuredClone(SEEDED_DOCUMENTS);
   const docIdSet = new Set(documents.map((d) => d.id));
 
-  let versions = raw.versions
+  const versions = raw.versions
     ? structuredClone(raw.versions)
     : structuredClone(SEEDED_VERSIONS).filter((v) => docIdSet.has(v.documentId));
 
@@ -134,7 +134,7 @@ function normalizePersistedState(raw?: Partial<PersistedState>): PersistedState 
   };
 }
 
-function sameDocSnapshot(
+export function sameDocSnapshot(
   aTitle: string,
   aContent: TipTapDoc,
   bTitle: string,

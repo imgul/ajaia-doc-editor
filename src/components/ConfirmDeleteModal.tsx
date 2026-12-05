@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect } from "react";
 import { Trash2, X } from "lucide-react";
+import { useModalBehavior } from "@/lib/use-modal-behavior";
 
 interface ConfirmDeleteModalProps {
   open: boolean;
@@ -18,16 +18,7 @@ export function ConfirmDeleteModal({
   onCancel,
   onConfirm,
 }: ConfirmDeleteModalProps) {
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape" && !busy) {
-        onCancel();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, busy, onCancel]);
+  useModalBehavior(open, onCancel, busy);
 
   if (!open) return null;
 

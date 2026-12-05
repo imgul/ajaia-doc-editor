@@ -3,7 +3,6 @@ import { SupabaseDocumentStore } from "./supabase-store";
 import type { DocumentStore } from "./types";
 
 declare global {
-  // eslint-disable-next-line no-var
   var __ajaiaDocumentStore: DocumentStore | undefined;
 }
 

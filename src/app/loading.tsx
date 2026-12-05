@@ -1,5 +1,3 @@
-import React from "react";
-
 export default function WorkspaceLoading() {
   return (
     <div className="min-h-dvh bg-[#fafafa]" aria-busy="true" aria-live="polite">
