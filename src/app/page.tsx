@@ -1,4 +1,3 @@
-import React from "react";
 import { DashboardClient } from "@/components/DashboardClient";
 import { getSessionUserIdFromCookies } from "@/lib/auth";
 import { getDocumentStore } from "@/lib/store";

@@ -15,8 +15,10 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { formatShortDateTime } from "@/lib/format-date";
 import type { TocHeadingItem } from "@/lib/toc";
 import type { DocumentCommentView } from "@/lib/types";
+import { getInitials } from "./UserAvatar";
 
 interface TableOfContentsPanelProps {
   headings: TocHeadingItem[];
@@ -174,26 +176,7 @@ export function TableOfContentsPanel({
   );
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function formatCommentTime(iso: string): string {
-  try {
-    const date = new Date(iso);
-    return new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(date);
-  } catch {
-    return iso;
-  }
-}
+const formatCommentTime = formatShortDateTime;
 
 interface CommentsPanelProps {
   documentId: string;

@@ -11,12 +11,14 @@ import {
   RotateCcw,
   X,
 } from "lucide-react";
+import { formatShortDateTime } from "@/lib/format-date";
 import type {
   DocumentDetail,
   DocumentVersionDetail,
   TipTapDoc,
   TipTapNode,
 } from "@/lib/types";
+import { useModalBehavior } from "@/lib/use-modal-behavior";
 
 interface VersionHistoryModalProps {
   open: boolean;
@@ -33,19 +35,7 @@ interface VersionHistoryModalProps {
   onBeforeAction?: () => Promise<void>;
 }
 
-function formatVersionTimestamp(iso: string): string {
-  try {
-    const date = new Date(iso);
-    return new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(date);
-  } catch {
-    return iso;
-  }
-}
+const formatVersionTimestamp = formatShortDateTime;
 
 function renderInlineNodes(nodes?: TipTapNode[]): React.ReactNode {
   if (!nodes || nodes.length === 0) return null;
@@ -216,17 +206,12 @@ export function VersionHistoryModal({
 
     void refreshVersions();
 
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
     return () => {
       cancelled = true;
-      window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [open, documentId, onBeforeAction, onClose, onVersionsChange]);
+  }, [open, documentId, onBeforeAction, onVersionsChange]);
+
+  useModalBehavior(open, onClose, savingCheckpoint || restoring);
 
   useEffect(() => {
     if (versions.length > 0 && !versions.some((v) => v.id === selectedId)) {

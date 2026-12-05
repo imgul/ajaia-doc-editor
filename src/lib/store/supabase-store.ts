@@ -36,7 +36,12 @@ import {
   validateSharePermission,
   validateTipTapContent,
 } from "../validation";
-import { AUTOSAVE_COALESCE_MS, PRESENCE_TTL_MS } from "./memory-store";
+import {
+  AUTOSAVE_COALESCE_MS,
+  MAX_VERSIONS_PER_DOC,
+  PRESENCE_TTL_MS,
+  sameDocSnapshot,
+} from "./memory-store";
 import {
   type CreateCommentInput,
   type CreateDocumentInput,
@@ -54,7 +59,6 @@ import {
 } from "./types";
 
 const UPLOAD_BUCKET = "document-uploads";
-const MAX_VERSIONS_PER_DOC = 50;
 
 interface DbPublicUserRow {
   id: string;
@@ -129,15 +133,6 @@ function mapUserRow(row: DbUserRow): UserRecord {
     passwordHash: row.password_hash,
     createdAt: row.created_at,
   };
-}
-
-function sameDocSnapshot(
-  aTitle: string,
-  aContent: TipTapDoc,
-  bTitle: string,
-  bContent: TipTapDoc
-): boolean {
-  return aTitle === bTitle && JSON.stringify(aContent) === JSON.stringify(bContent);
 }
 
 export class SupabaseDocumentStore implements DocumentStore {
@@ -1286,12 +1281,6 @@ export class SupabaseDocumentStore implements DocumentStore {
     }
 
     const cutoffIso = new Date(Date.now() - PRESENCE_TTL_MS).toISOString();
-    await this.supabase
-      .from("document_presence")
-      .delete()
-      .eq("document_id", docRow.id)
-      .lt("last_seen_at", cutoffIso);
-
     const { data, error } = await this.supabase
       .from("document_presence")
       .select("document_id, user_id, tab_id, status, last_seen_at")

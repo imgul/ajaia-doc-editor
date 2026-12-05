@@ -1,7 +1,7 @@
 import { unzipSync, strFromU8 } from "fflate";
 import { PDFDocument } from "pdf-lib";
-import { describe, expect, it } from "vitest";
-import { assertSameOrigin } from "@/lib/api-helpers";
+import { describe, expect, it, vi } from "vitest";
+import { assertSameOrigin, handleApiError } from "@/lib/api-helpers";
 import {
   createSessionToken,
   verifyPassword,
@@ -18,14 +18,22 @@ import {
   importedFileToTipTap,
   markdownToTipTap,
 } from "@/lib/markdown-to-tiptap";
+import {
+  enforceRateLimit,
+  RateLimitError,
+  resetRateLimitsForTesting,
+} from "@/lib/rate-limit";
 import { DEMO_PASSWORD, SEEDED_USERS } from "@/lib/seed-data";
 import { InMemoryDocumentStore } from "@/lib/store/memory-store";
-import { StoreError } from "@/lib/store/types";
+import type { StoreError } from "@/lib/store/types";
 import { extractHeadingsFromTipTap } from "@/lib/toc";
+import type { TipTapNode } from "@/lib/types";
 import {
   deriveTitleFromFileName,
+  MAX_TIPTAP_DEPTH,
   MAX_UPLOAD_BYTES,
   validateDocumentTitle,
+  validateTipTapContent,
   validateUploadFile,
 } from "@/lib/validation";
 
@@ -764,6 +772,121 @@ describe("Ajaia Docs — Core Document, Upload, Auth & Sharing Workflows", () =>
       const remaining = await store.listPresence(doc.id, alex.id);
       expect(remaining).toHaveLength(1);
       expect(remaining[0].user.id).toBe(alex.id);
+    });
+  });
+
+  describe("10. Security audit hardening: rate limiting, deep-tree guards & error masking", () => {
+    it("enforces per-IP sliding-window rate limits and emits Retry-After on 429", async () => {
+      resetRateLimitsForTesting();
+      const makeReq = () =>
+        new Request("https://ajaia-doc-editor-sepia.vercel.app/api/auth/login", {
+          method: "POST",
+          headers: { "x-forwarded-for": "203.0.113.42, 10.0.0.1" },
+        });
+
+      const baseNow = 1_700_000_000_000;
+      enforceRateLimit(
+        makeReq(),
+        { bucket: "test:login", limit: 3, windowMs: 60_000 },
+        baseNow
+      );
+      enforceRateLimit(
+        makeReq(),
+        { bucket: "test:login", limit: 3, windowMs: 60_000 },
+        baseNow + 1_000
+      );
+      enforceRateLimit(
+        makeReq(),
+        { bucket: "test:login", limit: 3, windowMs: 60_000 },
+        baseNow + 2_000
+      );
+
+      let thrown: unknown = null;
+      try {
+        enforceRateLimit(
+          makeReq(),
+          { bucket: "test:login", limit: 3, windowMs: 60_000 },
+          baseNow + 3_000
+        );
+      } catch (err) {
+        thrown = err;
+      }
+
+      expect(thrown).toBeInstanceOf(RateLimitError);
+      const response = handleApiError(thrown);
+      expect(response.status).toBe(429);
+      expect(Number(response.headers.get("Retry-After"))).toBeGreaterThanOrEqual(55);
+
+      // Once the sliding window advances past 60s, requests succeed again
+      expect(() =>
+        enforceRateLimit(
+          makeReq(),
+          { bucket: "test:login", limit: 3, windowMs: 60_000 },
+          baseNow + 61_000
+        )
+      ).not.toThrow();
+
+      resetRateLimitsForTesting();
+    });
+
+    it("rejects pathologically nested TipTap trees before recursive traversal", () => {
+      let current: TipTapNode = { type: "text", text: "leaf" };
+      for (let d = 0; d < MAX_TIPTAP_DEPTH + 4; d++) {
+        current = { type: "blockquote", content: [current] };
+      }
+
+      const result = validateTipTapContent({
+        type: "doc",
+        content: [current],
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("maximum nesting depth");
+      }
+    });
+
+    it("masks unexpected 500 error details in production while preserving 4xx StoreErrors", async () => {
+      const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.stubEnv("NODE_ENV", "production");
+      try {
+        const internalErr = new Error(
+          "FATAL: connection to postgres://secret-host:5432 refused"
+        );
+        const res = handleApiError(internalErr);
+        expect(res.status).toBe(500);
+        const payload = (await res.json()) as { error: string };
+        expect(payload.error).toBe("An unexpected server error occurred.");
+        expect(payload.error).not.toContain("postgres://");
+      } finally {
+        vi.unstubAllEnvs();
+        consoleSpy.mockRestore();
+      }
+    });
+
+    it("strips invalid XML 1.0 control characters cleanly during .docx export", async () => {
+      const docWithControlChars = {
+        type: "doc" as const,
+        content: [
+          {
+            type: "paragraph",
+            content: [
+              {
+                type: "text",
+                text: `Clean text\u0000\u0007\u001f with tabs\tand safe output`,
+              },
+            ],
+          },
+        ],
+      };
+
+      const exported = await generateDocumentExport("docx", docWithControlChars, {
+        title: "Sanitized Export",
+      });
+      const unzipped = unzipSync(exported.bytes);
+      const xml = strFromU8(unzipped["word/document.xml"]);
+      expect(xml).toContain("Clean text with tabs\tand safe output");
+      expect(xml.includes("\u0000")).toBe(false);
+      expect(xml.includes("\u0007")).toBe(false);
     });
   });
 });

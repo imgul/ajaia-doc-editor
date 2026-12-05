@@ -1,5 +1,12 @@
 {
   "skills": {
+    "accessibility-a11y": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "165361e8afe93bce6c7e85ca3a01d0c8d294fd38a1ed538048e683c8ab06dc8c",
+      "skillPath": "accessibility-a11y/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    },
     "animate": {
       "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
       "computedHash": "c622e29fa956aea703dc4e2b8726d9a017d438beb284a60bc3fdb2540c602102",
@@ -32,11 +39,32 @@
       "source": "trailofbits/skills",
       "sourceType": "github"
     },
+    "clean-code": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "39667b34baa668e0a531f315ca44a2534f5aa18e27b5fb7cf681f13272430d58",
+      "skillPath": "clean-code/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    },
+    "code-improver": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "8fe6d7be77e61acf1309ffee91d21d620d3374e2aa072c40392c8af0957b46c0",
+      "skillPath": "plugins/code-improver/skills/code-improver/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
     "constant-time-analysis": {
       "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
       "computedHash": "b2577b92161a1c35ca6327518c85760efd697efb6ff8e6d4be52e272f0cf8a87",
       "installMode": "copy",
       "skillPath": "plugins/constant-time-analysis/skills/constant-time-analysis/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "coverage-analysis": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "0cb16e44d959a426b56209677f097fc72bf07501f72e65f36f194d3e46a9457a",
+      "skillPath": "plugins/testing-handbook-skills/skills/coverage-analysis/SKILL.md",
       "source": "trailofbits/skills",
       "sourceType": "github"
     },
@@ -64,6 +92,13 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "entry-point-analyzer": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "34619df7ec80de2e38a00ebbf3f6ac28bbe93ecfea1b4697aa29efdc0df39a13",
+      "skillPath": "plugins/entry-point-analyzer/skills/entry-point-analyzer/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
     "impeccable": {
       "commit": "fd00b34ef636a3b69b82e500b18370664dc9274e",
       "computedHash": "aa961604eb0ff06cbb77a93957b8cdf3d250a9effcd76ef034f8504ef668a340",
@@ -78,6 +113,62 @@
       "installMode": "copy",
       "skillPath": "skills/mobile-native/SKILL.md",
       "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "nextjs-typescript-tailwindcss-supabase": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "218b03fd0fdd2ce71ed2fadcb80372e8713229f246975c0015e73b5143534a2c",
+      "skillPath": "nextjs-typescript-tailwindcss-supabase/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    },
+    "optimized-nextjs-typescript": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "62aca9c0e4daf9fb87d241e7c6985bc2a8da6ec1eaacd339717249f87a01c192",
+      "skillPath": "optimized-nextjs-typescript/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    },
+    "performance-optimization": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "d473443c1711c8b66ad92a4b253d00a04bab692442e3297fac3682fadbfef5f7",
+      "skillPath": "performance-optimization/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    },
+    "pr-review": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "93037a6ae2f2f48210c41ef19f5bb7a594416810b53bde7851ce0fde76c80138",
+      "skillPath": "pr-review/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    },
+    "requesting-code-review": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "32bcc25e8c3315d0150f646ee0067c9d4bfbc7719c34012db9c202e17cce8a14",
+      "skillPath": "skills/requesting-code-review/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "security-best-practices": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "4a5664311a69cefb991dbe9aa6de8bc2eb98db8281c8d9b11c18f24491ae6a19",
+      "skillPath": "security-best-practices/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    },
+    "sharp-edges": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "fa36c2d4f9fa315eebcf03b4687dc760ff6b5805de69a3d2614a6b0fce695c6d",
+      "skillPath": "plugins/sharp-edges/skills/sharp-edges/SKILL.md",
+      "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "spec-to-code-compliance": {
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "computedHash": "73485ad724626ad99344c5ab6221c6fe20067827661c8d8e46137ee5d27f0f25",
+      "skillPath": "plugins/spec-to-code-compliance/skills/spec-to-code-compliance/SKILL.md",
+      "source": "trailofbits/skills",
       "sourceType": "github"
     },
     "supabase": {
@@ -102,6 +193,27 @@
       "installMode": "copy",
       "skillPath": "plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor/SKILL.md",
       "source": "trailofbits/skills",
+      "sourceType": "github"
+    },
+    "systematic-debugging": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "79ff0583175346e39431b0dc713b223edd1bd7a7ea2b6c8b78b2fb9a3fed6782",
+      "skillPath": "skills/systematic-debugging/SKILL.md",
+      "source": "obra/superpowers",
+      "sourceType": "github"
+    },
+    "testing": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "5a9e713fe679fa751cb3e9d66ae9e23e04bfba1bfac779dd9b36177c519b14ec",
+      "skillPath": "testing/SKILL.md",
+      "source": "Mindrally/skills",
+      "sourceType": "github"
+    },
+    "typescript": {
+      "commit": "7682ca77710e0971eab4e0ae5dddfa281aea0ba5",
+      "computedHash": "7a8a5b80017e570fc3eb4ba819d1948ca02befc8caaa2938f0ab6a49d665469f",
+      "skillPath": "typescript/SKILL.md",
+      "source": "Mindrally/skills",
       "sourceType": "github"
     },
     "ui-styling": {
@@ -150,6 +262,13 @@
       "installMode": "copy",
       "skillPath": "skills/react-view-transitions/SKILL.md",
       "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
+    },
+    "verification-before-completion": {
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "computedHash": "09b0e3a4689c1c38a3b8fc6ef57a1d4165aa33c0013d546dbde9dd348941a319",
+      "skillPath": "skills/verification-before-completion/SKILL.md",
+      "source": "obra/superpowers",
       "sourceType": "github"
     },
     "web-design-guidelines": {

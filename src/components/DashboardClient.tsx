@@ -1,6 +1,6 @@
 "use client";
 
-import React, {
+import {
   memo,
   useCallback,
   useDeferredValue,
@@ -26,6 +26,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { formatShortDate } from "@/lib/format-date";
 import type {
   DocumentDetail,
   DocumentSummary,
@@ -46,17 +47,7 @@ interface DashboardClientProps {
 
 type FilterTab = "all" | "owned" | "shared";
 
-const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-});
-
-function formatUpdatedDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return SHORT_DATE_FORMATTER.format(date);
-}
+const formatUpdatedDate = formatShortDate;
 
 const DocumentCard = memo(function DocumentCard({
   doc,

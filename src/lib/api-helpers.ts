@@ -15,7 +15,7 @@ export function jsonPrivate<T>(body: T, status = 200): NextResponse<T> {
 
 export function isStoreError(
   err: unknown
-): err is { message: string; status: number } {
+): err is { message: string; status: number; retryAfterSeconds?: number } {
   if (err instanceof StoreError) return true;
   return (
     typeof err === "object" &&
@@ -87,13 +87,23 @@ export async function requireAuthenticatedUser() {
 
 export function handleApiError(err: unknown): NextResponse {
   if (isStoreError(err)) {
-    return NextResponse.json(
-      { error: err.message },
-      { status: err.status, headers: PRIVATE_NO_STORE_HEADERS }
-    );
+    const headers: Record<string, string> = { ...PRIVATE_NO_STORE_HEADERS };
+    if (
+      err.status === 429 &&
+      typeof err.retryAfterSeconds === "number" &&
+      err.retryAfterSeconds > 0
+    ) {
+      headers["Retry-After"] = String(Math.ceil(err.retryAfterSeconds));
+    }
+    return NextResponse.json({ error: err.message }, { status: err.status, headers });
   }
+  console.error("[ajaia-api-error]", err);
   const message =
-    err instanceof Error ? err.message : "An unexpected server error occurred.";
+    process.env.NODE_ENV === "production"
+      ? "An unexpected server error occurred."
+      : err instanceof Error
+        ? err.message
+        : "An unexpected server error occurred.";
   return NextResponse.json(
     { error: message },
     { status: 500, headers: PRIVATE_NO_STORE_HEADERS }

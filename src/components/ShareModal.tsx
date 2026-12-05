@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { AlertCircle, Check, Lock, Trash2, UserPlus, Users, X } from "lucide-react";
 import type {
   DocumentDetail,
   PublicUser,
   SharePermission,
 } from "@/lib/types";
+import { useModalBehavior } from "@/lib/use-modal-behavior";
 import { UserAvatar } from "./UserAvatar";
 
 interface ShareModalProps {
@@ -31,16 +32,7 @@ export function ShareModal({
   const [error, setError] = useState<string | null>(null);
   const [successNote, setSuccessNote] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, onClose]);
+  useModalBehavior(open, onClose, submitting || Boolean(busyUserId));
 
   if (!open) return null;
 

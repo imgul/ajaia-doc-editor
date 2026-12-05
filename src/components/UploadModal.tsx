@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { AlertCircle, FileText, Upload, X } from "lucide-react";
 import type { DocumentDetail } from "@/lib/types";
+import { useModalBehavior } from "@/lib/use-modal-behavior";
 import { deriveTitleFromFileName, validateUploadFile } from "@/lib/validation";
 
 interface UploadModalProps {
@@ -32,16 +33,7 @@ export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
     onClose();
   }, [uploading, resetState, onClose]);
 
-  useEffect(() => {
-    if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        handleClose();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open, handleClose]);
+  useModalBehavior(open, handleClose, uploading);
 
   if (!open) return null;
 

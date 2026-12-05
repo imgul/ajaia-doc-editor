@@ -95,6 +95,7 @@ Open [http://localhost:3000](http://localhost:3000). When `DATA_BACKEND=local` i
    - [`supabase/migrations/002_security_and_index_optimizations.sql`](./supabase/migrations/002_security_and_index_optimizations.sql) — adds composite indexes, normalized lowercase email invariants, and forced RLS.
    - [`supabase/seed.sql`](./supabase/seed.sql) — inserts the 4 seeded accounts, sample rich-text documents, and sharing grants.
    - [`supabase/migrations/003_comments_versions_and_presence.sql`](./supabase/migrations/003_comments_versions_and_presence.sql) — creates `document_comments`, `document_versions`, and `document_presence` with forced RLS and seeds sample comments & version history.
+   - [`supabase/migrations/004_fk_indexes_and_constraints.sql`](./supabase/migrations/004_fk_indexes_and_constraints.sql) — adds foreign-key B-tree indexes on `document_comments(author_id)`, `document_versions(author_id)`, and `document_presence(user_id)`.
 
 4. **Configure environment variables**
    Copy `.env.example` to `.env.local` and fill in your Supabase credentials (`Project Settings -> API`):
@@ -117,18 +118,19 @@ Open [http://localhost:3000](http://localhost:3000). When `DATA_BACKEND=local` i
 
 ---
 
-## Automated Tests & Typecheck
+## Automated Tests, Linting & Supply-Chain Audit
 
-Run the Vitest suite (covers document CRUD, structured JSON persistence, title/payload validation, `owner`/`edit`/`view`/`none` sharing matrix, `.txt`/`.md` upload validation & Markdown conversion, and `scrypt`/HMAC session security):
+Run the Vitest suite (17 workflow & security tests covering document CRUD, structured JSON persistence, title/deep-tree payload validation, `owner`/`edit`/`view`/`none` sharing matrix, `.txt`/`.md` upload validation & Markdown conversion, `scrypt`/HMAC session security, sliding-window rate limiting, production error masking, multi-format export, comments, version history, and collaboration presence):
 
 ```bash
 npm test
 ```
 
-Run TypeScript static checking and a production build check:
+Run ESLint v9 + strict TypeScript static checking, supply-chain audit, and production build checks:
 
 ```bash
 npm run lint
+npm audit
 npm run build
 ```
 

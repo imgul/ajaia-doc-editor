@@ -5,17 +5,40 @@ import {
   requireAuthenticatedUser,
 } from "@/lib/api-helpers";
 import { importedFileToTipTap } from "@/lib/markdown-to-tiptap";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { StoreError } from "@/lib/store";
 import {
   deriveTitleFromFileName,
+  MAX_UPLOAD_BYTES,
   validateDocumentTitle,
   validateUploadFile,
 } from "@/lib/validation";
 
+const MULTIPART_ENVELOPE_ALLOWANCE_BYTES = 128 * 1024;
+
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
+    enforceRateLimit(request, {
+      bucket: "documents:upload",
+      limit: 30,
+      windowMs: 60_000,
+    });
     const { user, store } = await requireAuthenticatedUser();
+
+    const contentLengthHeader = request.headers.get("content-length");
+    if (contentLengthHeader) {
+      const declaredLength = Number(contentLengthHeader);
+      if (
+        Number.isFinite(declaredLength) &&
+        declaredLength > MAX_UPLOAD_BYTES + MULTIPART_ENVELOPE_ALLOWANCE_BYTES
+      ) {
+        throw new StoreError(
+          "File exceeds the 2 MB limit. Please upload a smaller .txt or .md file.",
+          413
+        );
+      }
+    }
 
     const formData = await request.formData().catch(() => null);
     if (!formData) {

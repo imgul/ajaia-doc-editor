@@ -586,10 +586,24 @@ export function exportTipTapToHtml(
  * 4. OpenXML Word (.docx) Exporter
  * ========================================================================== */
 
+function stripInvalidXmlChars(value: string): string {
+  let clean = "";
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    const isAllowedControl = code === 0x09 || code === 0x0a || code === 0x0d;
+    const isPrintableBmp =
+      (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd);
+    const isSurrogate = code >= 0xd800 && code <= 0xdfff;
+    if (isAllowedControl || isPrintableBmp || isSurrogate) {
+      clean += value[i];
+    }
+  }
+  return clean;
+}
+
 function escapeXml(value: string): string {
-  // Strip invalid XML 1.0 control characters (except \t, \n, \r)
-  const sanitized = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
-  return sanitized
+  // Strip invalid XML 1.0 control/non-character code units (except \t, \n, \r)
+  return stripInvalidXmlChars(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

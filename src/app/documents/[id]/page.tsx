@@ -1,4 +1,3 @@
-import React from "react";
 import { DocumentEditorClient } from "@/components/DocumentEditorClient";
 import { isStoreError } from "@/lib/api-helpers";
 import { getSessionUserIdFromCookies } from "@/lib/auth";
